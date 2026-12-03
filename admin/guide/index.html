@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin User Guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="guide.css"></head><body>
+<header class="top"><div class="wrap"><span class="logo">RA</span><div><strong>Ruang Aman · Benang Merah</strong><small>Admin dashboard — user guide</small></div><a class="btn" href="/admin/">Open dashboard →</a></div></header>
+<div class="wrap layout">
+<nav class="toc" aria-label="Contents"><b>Contents</b><ol>
+<li><a href="#start">Sign in &amp; password</a></li><li><a href="#overview">Overview tab</a></li><li><a href="#filters">Filters</a></li><li><a href="#responses">Responses tab</a></li>
+<li><a href="#sessions">Sessions tab</a></li><li><a href="#analytics">Analytics tab</a></li><li><a href="#system">System tab &amp; Google Sheets</a></li><li><a href="#export">Exports</a></li><li><a href="#data">How data is protected</a></li><li><a href="#faq">FAQ</a></li></ol></nav>
+<main>
+<p class="lead">This dashboard shows every response to the survey in real time. Open it on a laptop or desktop (it is not designed for phones). The interface is in Indonesian; this guide gives the English meaning of each label. Screenshots use <b>sample data</b>.</p>
+<p class="note">Dashboard address: <code>https://ruangaman-web.vercel.app/admin/</code> · Pages are hidden from search engines.</p>
+
+<section id="start"><h2>1. Sign in &amp; password</h2>
+<ol><li>Open the dashboard address and enter your email and password. Your browser or password manager (Chrome, 1Password, etc.) will offer to save them.</li>
+<li>The first time, you get a temporary password and are asked to create your own (<i>Buat kata sandi baru</i>). Press <b>Generate</b> to create a strong random password, then let Chrome <b>save</b> it when it asks. Use at least 12 characters.</li>
+<li>If two-step verification (MFA) is on, scan the QR code with Google Authenticator / 1Password / Authy and enter the 6-digit code at each new sign-in.</li>
+<li>Forgot your password? Press <b>Lupa kata sandi?</b> on the sign-in page; an email with a reset link is sent.</li>
+<li>Change the password any time: your email (top right) → <b>Ganti kata sandi</b>. Sign out with <b>Keluar</b>.</li></ol>
+<figure><a href="img/01-login.png" target="_blank" rel="noopener"><img src="img/01-login.png" alt="Sign-in page" loading="lazy"></a><figcaption>Sign-in page</figcaption></figure><figure><a href="img/02-new-password.png" target="_blank" rel="noopener"><img src="img/02-new-password.png" alt="Create new password screen" loading="lazy"></a><figcaption>Creating your own password (Generate button creates a random one)</figcaption></figure>
+<p><b>Roles:</b> <b>Admin</b> can view, export, and mark/archive responses. <b>Viewer</b> (<i>penampil</i>) can view and export but cannot change anything.</p></section>
+
+<section id="overview"><h2>2. Overview tab (<i>Ringkasan</i>)</h2>
+<p>The daily landing page. From top to bottom:</p>
+<ul><li><b>KPI cards</b> — total responses, today, last 7 days, median time to complete, how many wrote free text (Q3), flagged responses, and how many are not yet backed up to Google Sheets.</li>
+<li><b>Completed vs not completed</b> — people who started the survey, finished it, left midway, or are still filling it in (see Sessions).</li>
+<li><b>Trend chart</b> — switch between <b>Harian</b> (daily), <b>Mingguan</b> (weekly), <b>Bulanan</b> (monthly) and <b>Kumulatif</b> (running total). Hover a bar for exact numbers. Times are Indonesia Western Time (WIB).</li>
+<li><b>Answer breakdowns</b> for Q1–Q5, device/OS, hour-of-day, day-of-week, a day×hour heat map, the funnel, and how long people take.</li></ul>
+<p>Tip: <b>click any bar</b> (for example “Ada”) to filter the whole dashboard to that answer.</p>
+<figure><a href="img/03-overview.png" target="_blank" rel="noopener"><img src="img/03-overview.png" alt="Overview tab with KPI cards and charts" loading="lazy"></a><figcaption>Overview tab</figcaption></figure></section>
+
+<section id="filters"><h2>3. Filters</h2>
+<p>The filter bar sits above every tab and applies to all numbers, charts, tables and exports:</p>
+<ul><li><b>Periode</b> — period (today, yesterday, 7/30 days, this/last month, all time, or a custom date range).</li>
+<li>Answers (Q1, Q2, Q4, Q5), <b>Perangkat</b> (device), <b>Sistem operasi</b> (OS), <b>Browser</b>, <b>Sumber</b> (traffic source from <code>?src=</code> in the link), <b>Halaman masuk</b> (entry page), <b>Wilayah</b> (rough region), <b>Bahasa</b> (language), duration range, and free-text search in Q3.</li>
+<li><b>Status data</b> — clean, flagged, suspected duplicate, or not yet in Google Sheets. Test and archived rows are hidden unless you tick the boxes.</li></ul>
+<p>Active filters appear as removable chips. The address bar keeps your filters, so you can bookmark or share a filtered view with a teammate. <b>Reset</b> clears everything. The data refreshes automatically (choose the interval at the top, or press <kbd>R</kbd>).</p>
+<figure><a href="img/04-filters.png" target="_blank" rel="noopener"><img src="img/04-filters.png" alt="Filter bar" loading="lazy"></a><figcaption>Filter bar with “more filters” open</figcaption></figure></section>
+
+<section id="responses"><h2>4. Responses tab (<i>Respons</i>)</h2>
+<p>A table with one row per response. Click a column title to sort, choose the page size, and use <b>Kolom</b> to show or hide columns. Click a row to open the full detail panel (all answers, device information, region, timing per step, flags, and whether it reached Google Sheets). Press <kbd>Esc</kbd> to close it.</p>
+<p>Admins can tick rows to <b>mark as test data</b> or <b>archive</b> them. Nothing is deleted permanently: archived rows can be restored by turning on “Sertakan yang dihapus”.</p>
+<figure><a href="img/05-responses.png" target="_blank" rel="noopener"><img src="img/05-responses.png" alt="Responses table" loading="lazy"></a><figcaption>Responses table</figcaption></figure><figure><a href="img/06-response-detail.png" target="_blank" rel="noopener"><img src="img/06-response-detail.png" alt="Response detail panel" loading="lazy"></a><figcaption>Detail panel for one response</figcaption></figure></section>
+
+<section id="sessions"><h2>5. Sessions tab (<i>Sesi</i>) — completed vs not completed</h2>
+<p>Every visitor who opens the survey is counted as a <b>session</b>: <b>Selesai</b> (completed), <b>Tidak selesai</b> (abandoned), or <b>Sedang mengisi</b> (still filling, active in the last 30 minutes). You see the completion rate, per-day chart, how many people reach each question, <i>where</i> people stop, and completion by device, OS, browser, source and entry page. Click a row in the completion tables to filter by it. The sessions list can be filtered by status and exported.</p>
+<p class="note"><b>Privacy:</b> for people who do not press Submit, only the furthest step, time spent and coarse device info are kept — <b>never their answers</b>. A few completed responses may have no session (ad-blockers), so “completed” can be slightly below total responses; the page says so when it happens.</p>
+<figure><a href="img/07-sessions.png" target="_blank" rel="noopener"><img src="img/07-sessions.png" alt="Sessions tab" loading="lazy"></a><figcaption>Sessions tab</figcaption></figure></section>
+
+<section id="analytics"><h2>6. Analytics tab (<i>Analitik</i>)</h2>
+<p>Technical and traffic details: device type, OS, browser, device model, traffic source (<code>?src=</code>), entry page, referrer, rough region (country/province), browser language, connection type, data-quality flags, Q1×Q5 cross-table, and weekly/monthly trends. All data is anonymous: no location permission is requested and raw IP addresses are not stored. Use <b>CSV analitik</b> to download every number, or <b>Cetak / PDF</b> for a printable report.</p>
+<figure><a href="img/08-analytics.png" target="_blank" rel="noopener"><img src="img/08-analytics.png" alt="Analytics tab" loading="lazy"></a><figcaption>Analytics tab</figcaption></figure></section>
+
+<section id="system"><h2>7. System tab &amp; Google Sheets backup</h2>
+<p>Shows the health of the data pipeline: <b>Database → Google Sheets</b>.</p>
+<ul><li><b>Antrean ke Sheets</b> (queue) — responses waiting to be copied to Google Sheets. Normally 0. If Sheets is temporarily down they wait and are sent automatically (retries every 10 minutes), so nothing is lost.</li>
+<li><b>Periksa Sheets</b> compares the database with the spreadsheet; <b>Sinkronkan sekarang</b> sends everything pending immediately; <b>Impor dead-letter</b> (admin) re-imports emergency rows if the database was ever unreachable.</li>
+<li><b>Error 24 jam</b> and the error / admin-activity logs help diagnose problems (admins only).</li></ul>
+<figure><a href="img/09-system.png" target="_blank" rel="noopener"><img src="img/09-system.png" alt="System tab" loading="lazy"></a><figcaption>System tab</figcaption></figure></section>
+
+<section id="export"><h2>8. Exports</h2>
+<ul><li><b>CSV data</b> — all responses matching the current filters (not just the visible page). <b>CSV (Excel ID)</b> uses semicolons, which Excel with Indonesian settings opens correctly.</li>
+<li><b>CSV analitik</b> — the summary numbers behind every chart.</li><li><b>CSV sesi</b> — the sessions list (no answers).</li><li><b>Cetak / PDF</b> — printable report of the current tab.</li></ul>
+<p>Each data export is recorded in the activity log. Cells that start with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> are neutralised so they cannot run as spreadsheet formulas.</p></section>
+
+<section id="data"><h2>9. How data is protected</h2>
+<ul><li>An answer is confirmed to the respondent only <b>after</b> it is safely stored. If sending fails, the respondent sees “try again” and nothing is duplicated (each submission has a unique ID).</li>
+<li>A copy of every response goes to Google Sheets automatically as a second backup.</li>
+<li>Only signed-in admins/viewers can read data; the public website cannot read anything.</li></ul></section>
+
+<section id="faq"><h2>10. FAQ</h2>
+<details><summary>The numbers look old.</summary><p>Press <b>Segarkan</b> (refresh) or <kbd>R</kbd>. Check the “Diperbarui” time at the top.</p></details>
+<details><summary>A response I expect is missing.</summary><p>Check the filters (chips under the bar), then “Sertakan data uji / yang dihapus”. Also check the System tab.</p></details>
+<details><summary>“Belum masuk Sheets” stays above 0.</summary><p>Open System → <b>Sinkronkan sekarang</b>. If it keeps failing, the Google Sheets web app needs attention; responses stay safe in the database meanwhile.</p></details>
+<details><summary>I cannot change or archive responses.</summary><p>Your role is Viewer. Ask an admin.</p></details>
+<details><summary>Session expired / access denied.</summary><p>Reload the page and sign in again.</p></details>
+</section>
+</main></div><footer class="wrap">Ruang Aman · Benang Merah — admin guide</footer></body></html>

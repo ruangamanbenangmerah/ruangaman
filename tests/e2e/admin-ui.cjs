@@ -423,6 +423,23 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     await ctx.close();
   });
 
+  if (process.env.GUIDE_SHOTS) { // hanya untuk membuat gambar panduan (data contoh)
+    const D = process.env.GUIDE_SHOTS; fs.mkdirSync(D, { recursive: true });
+    const shot = (page, n, o = {}) => page.screenshot({ path: `${D}/${n}.png`, ...o });
+    let e = await newApp(browser, base); await e.page.goto(base + '/admin/'); await shot(e.page, '01-login'); await e.ctx.close();
+    e = await newApp(browser, base, { mustChange: true }); await login(e.page, base); await e.page.locator('#scr-setpw').waitFor({ state: 'visible' }); await e.page.locator('#btn-genpw').click(); await shot(e.page, '02-new-password'); await e.ctx.close();
+    e = await newApp(browser, base); const pg = e.page; await login(pg, base); await pg.locator('.kpis').waitFor(); await pg.waitForTimeout(400);
+    await shot(pg, '03-overview', { fullPage: true });
+    await pg.locator('#btn-more').click(); await shot(pg, '04-filters', { clip: { x: 0, y: 0, width: 1440, height: 330 } });
+    await pg.locator('#btn-more').click();
+    await pg.locator('#tab-respons').click(); await pg.locator('table.data tbody tr').first().waitFor(); await shot(pg, '05-responses', { clip: { x: 0, y: 0, width: 1440, height: 900 } });
+    await pg.locator('#panel-respons tbody tr[data-id]').nth(1).click(); await pg.waitForTimeout(400); await shot(pg, '06-response-detail'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+    await pg.locator('#tab-sesi').click(); await pg.waitForTimeout(300); await shot(pg, '07-sessions', { fullPage: true });
+    await pg.locator('#tab-analitik').click(); await pg.waitForTimeout(300); await shot(pg, '08-analytics', { fullPage: true });
+    await pg.locator('#tab-sistem').click(); await pg.waitForTimeout(800); await shot(pg, '09-system', { fullPage: true });
+    await e.ctx.close();
+  }
+
   await browser.close(); srv.close();
   const failed = results.filter((r) => !r[1]);
   console.log(`\n${results.length - failed.length}/${results.length} lulus`);
