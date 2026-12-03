@@ -206,6 +206,8 @@ jenis perangkat, OS & versi, browser & versi, ukuran layar/viewport, DPR, bahasa
 | 1 | ✅ | Front-end asli masuk repo apa adanya (`diff -r` identik dengan zip). `main` dibuat; Anda mengizinkan push langsung ke `main` selama belum dipreview ke klien. |
 | 2 | ✅ | Project Supabase baru **`ruangaman-survei`** (`rdowvludkjtrycrqklug`, ap-southeast-1). Project Tokyo lama (`nkmzyizgxdqbxdhtehbu`, kosong) di-pause. Migrasi `supabase/migrations/20261203000001_core_schema.sql` diterapkan dan **diuji** (idempoten, soft-validate + flag, jawaban immutable, anon = 0 akses, non-admin = 0 baris, rate-limit). Advisor keamanan: hanya 2 catatan yang disengaja (lihat catatan di migrasi). |
 
+| 3 | ✅ | `api/submit.js` (validasi longgar, rate-limit fail-open, retry internal, jalur darurat, 200 hanya setelah commit), `api/steps.js`, `api/health.js` + cron keep-alive harian; klien `assets/js/survey-client.js`; hook minimal di `pages.js`/`data.js`/`index.html` (diverifikasi mekanis: 8 halaman lain identik 100%, hanya blok tombol kirim survei yang berubah). Uji: **12 unit** (DB tiruan) + **9 E2E Chromium** (sukses, klik ganda, gangguan sementara, gagal total → "Coba lagi" ID sama, 400, 202, bug sisa q2, nol penyimpanan perangkat, 9 halaman tanpa error JS). Honeypot dari §4 dibatalkan karena tidak relevan untuk form yang dirender JS; diganti rate-limit + flag `too_fast`/`possible_duplicate`. |
+
 **Catatan desain Fase 2:** teks pilihan jawaban disimpan di tabel `survey_options`. Jika klien mengubah teks pilihan di front-end, kiriman **tetap tersimpan** dan diberi `flag_reason = unknown_option:qN` — data tidak pernah ditolak karena revisi teks. Admin tinggal menambah opsi baru di `survey_options`.
 
 ## 14. Struktur repo target

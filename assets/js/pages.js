@@ -289,8 +289,19 @@ list: uptd.filter((u) => u.r === picked)
 return Component;})();
 __PAGES["survei"].Logic=(function(){
 class Component extends DCLogic {
+track(m, a) { try { const t = window.RuangAmanSurvey; if (t && t[m]) t[m](a); } catch (e) {} }
+componentDidMount() { this.track('start'); }
 componentWillUnmount() {
 if (this.ro) this.ro.disconnect();
+this.track('leave');
+}
+doSubmit() {
+const st = this.state || {};
+if (st.sending) return;
+this.setState({ sending: true, sendError: false });
+const t = window.RuangAmanSurvey;
+const p = t ? t.submit(st.ans || {}) : Promise.resolve(false);
+p.then((ok) => this.setState(ok ? { done: true, sending: false, sendError: false } : { sending: false, sendError: true }), () => this.setState({ sending: false, sendError: true }));
 }
 watch(el) {
 if (!el || el === this.rootEl) return;
@@ -339,7 +350,7 @@ const step = st.step || 1;
 const done = !!st.done;
 const hist = st.hist || [];
 const nextOf = (s) => (s === 1 ? (ans.q1 === 'Ada' ? 2 : 3) : s + 1);
-const go = (s) => this.setState({ step: s, hist: hist.concat([step]) });
+const go = (s) => { this.setState({ step: s, hist: hist.concat([step]) }); this.track('step', s); };
 const q4 = ans.q4 || [];
 return {
 rootRef: (el) => this.watch(el),
@@ -363,8 +374,12 @@ q4Ready: q4.length > 0, q4ReadyNot: q4.length === 0,
 q3Val: ans.q3 || '',
 q3Input: (e) => { const s = this.state || {}; const a = Object.assign({}, s.ans || {}); a.q3 = e && e.target ? e.target.value : ''; this.setState({ ans: a }); },
 goNext: () => go(nextOf(step)),
-goBack: () => { if (!hist.length) return; const h = hist.slice(); const prev = h.pop(); this.setState({ step: prev, hist: h }); },
-submit: () => this.setState({ done: true })
+goBack: () => { if (!hist.length) return; const h = hist.slice(); const prev = h.pop(); this.setState({ step: prev, hist: h }); this.track('step', prev); },
+submit: () => this.doSubmit(),
+sending: !!st.sending, sendError: !!st.sendError,
+submitLabel: st.sending ? 'Mengirim…' : 'Kirim jawaban',
+submitOpacity: st.sending ? '0.7' : '1',
+sendStatus: st.sending ? 'Mengirim jawaban' : (st.sendError ? 'Jawabanmu belum terkirim' : '')
 };
 }
 }
