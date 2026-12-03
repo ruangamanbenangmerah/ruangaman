@@ -50,7 +50,8 @@
     const r = U.range(st.preset, st);
     if (r.from) f.from = new Date(r.from + 'T00:00:00+07:00').toISOString();
     if (r.to) f.to = new Date(new Date(r.to + 'T00:00:00+07:00').getTime() + 86400000).toISOString();
-    for (const k of ['q1', 'q2', 'q5', 'q4_has', 'device_type', 'os', 'browser', 'src', 'entry_route', 'country', 'region', 'language', 'flag', 'search']) if (st[k]) f[k] = st[k];
+    for (const k of ['device_type', 'os', 'browser', 'src', 'entry_route', 'country', 'region', 'language', 'flag', 'search', 'version', 'ad', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) if (st[k]) f[k] = st[k];
+    for (const k of Object.keys(st)) if (k.startsWith('a_') && st[k]) (f.answers = f.answers || {})[k.slice(2)] = st[k]; // filter jawaban per pertanyaan
     if (st.dur_min !== '' && st.dur_min != null && !Number.isNaN(Number(st.dur_min))) f.dur_min = Math.round(Number(st.dur_min) * 1000);
     if (st.dur_max !== '' && st.dur_max != null && !Number.isNaN(Number(st.dur_max))) f.dur_max = Math.round(Number(st.dur_max) * 1000);
     if (st.include_test) f.include_test = true;

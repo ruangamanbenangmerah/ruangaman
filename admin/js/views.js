@@ -5,7 +5,13 @@
   const A = window.App;
   const { S, sb, $, LABEL, toast, confirmDlg, hydrate } = A;
   const H = Charts.hbars;
-  const STEP_NAME = { 1: 'Q1 · Ada layanan?', 2: 'Q2 · Kemudahan', 3: 'Q3 · Teks bebas', 4: 'Q4 · Layanan diketahui', 5: 'Q5 · Pernah memakai' };
+  // Nama langkah = pertanyaan ke-N pada versi survei yang aktif (langkah n ↔ pertanyaan ke-n).
+  const liveQs = () => (S.versions.find((v) => v.status === 'live')?.definition?.questions) || [];
+  const STEP_NAME = new Proxy({}, { get: (_, k) => { const q = liveQs()[Number(k) - 1]; return q ? `Q${Number(k)} · ${A.shortText(q.text, 26)}` : undefined; } });
+  const choiceQs = () => S.qs.filter((q) => q.type !== 'text');
+  const hasData = (arr) => Array.isArray(arr) && arr.length > 0;
+  /** Panel yang disembunyikan bila datanya kosong (tidak ada gunanya tampil "tidak tersedia"). */
+  const panelIf = (arr, ...a) => (hasData(arr) ? panel(...a) : '');
   const dtype = (v) => LABEL.device_type[v] || v;
   const isAdmin = () => S.role === 'admin';
 
@@ -74,6 +80,21 @@
   const fill7 = (arr) => { const m = new Map(arr.map((x) => [x.k, x.n])); return Array.from({ length: 7 }, (_, i) => ({ k: i + 1, n: m.get(i + 1) || 0, label: U.DOW[i + 1] })); };
   const pctOf = (n, t) => (t ? ((n / t) * 100).toFixed(0) + '%' : '—');
 
+  const QCOLORS = ['#750054', '#2F5DA8', '#C94F7C', '#1B9C85', '#FFAF42', '#6C5CE7'];
+  function qPanels(st) {
+    const out = [];
+    choiceQs().forEach((q, i) => {
+      const d = st.questions?.[q.key]; if (!d || !d.answered) return;
+      const multi = q.type === 'multi';
+      const lab = new Map(q.options.map((o) => [o.value, o.label]));
+      const items = (d.dist || []).map((x) => ({ k: lab.get(x.k) || x.k, n: x.n, raw: x.k }));
+      out.push(panel(q.short, H(items.map((x) => ({ k: x.k, n: x.n })), { total: multi ? st.total : d.answered, clickKey: 'a_' + q.key, color: QCOLORS[i % QCOLORS.length], max: 10, rawValue: (x) => (items.find((y) => y.k === x.k) || {}).raw }),
+        { sub: `${int(d.answered)} dari ${int(d.asked)} menjawab${multi ? ' · boleh pilih lebih dari satu' : ''}${q.required ? '' : ' · opsional'} · klik baris untuk memfilter` }));
+    });
+    let html = '';
+    for (let i = 0; i < out.length; i += 3) html += `<div class="grid g3">${out.slice(i, i + 3).join('')}</div>`;
+    return html;
+  }
   function renderRingkasan() {
     const st = S.stats; if (!st) return;
     const yest = st.by_day.find((d) => d.k === U.addDays(U.today(), -1))?.n || 0;
@@ -84,7 +105,7 @@
       kpi('Hari ini (WIB)', int(st.today), `Kemarin: ${int(yest)}`),
       kpi('7 hari terakhir', int(st.last7), `${int(Math.round((st.last7 / 7) * 10) / 10)} / hari`),
       kpi('Median durasi isi', U.dur(st.median_duration_ms), `P90: ${U.dur(st.p90_duration_ms)}`),
-      kpi('Mengisi Q3 (teks)', int(st.q3_filled), `${pct(st.q3_filled, st.total)} dari respons`),
+      kpi('Mengisi jawaban teks', int(st.text_filled ?? st.q3_filled), `${pct(st.text_filled ?? st.q3_filled, st.total)} dari respons`),
       kpi('Ditandai', int(st.flagged), `${pct(st.flagged, st.total)} · duplikat dicurigai ${int(st.dup_suspect)}`, st.flagged ? 'warn' : ''),
       kpi('Belum masuk Sheets', int(st.unsynced), st.unsynced ? 'akan dikirim otomatis' : 'semua tercadangkan', st.unsynced ? 'warn' : 'ok'),
       kpi('Respons terakhir', `<span class="small">${esc(U.rel(st.last_at))}</span>`, esc(U.dt(st.last_at))),
@@ -98,13 +119,8 @@
       <div class="kpis">${kpis}</div>
       ${renderSessStrip()}
       <div class="grid">${panel('Tren respons', '<div id="ts-body"></div>', { sub: 'Waktu WIB (UTC+7). Garis oranye = rata-rata 7 hari.', right: `<div class="seg" role="group" aria-label="Skala waktu"><button data-ts="day" aria-pressed="true">Harian</button><button data-ts="week" aria-pressed="false">Mingguan</button><button data-ts="month" aria-pressed="false">Bulanan</button><button data-ts="cum" aria-pressed="false">Kumulatif</button></div>` })}</div>
-      <div class="grid g3">
-        ${panel('Q1 · Ada layanan di sekitarmu?', H(st.q1, { total: st.total, clickKey: 'q1' }), { sub: 'Klik baris untuk memfilter' })}
-        ${panel('Q2 · Seberapa mudah dijangkau?', H(st.q2, { total: st.q2.reduce((a, b) => a + b.n, 0), clickKey: 'q2', empty: 'Q2 hanya muncul bila Q1 = Ada.' }), { sub: 'Hanya yang menjawab Q1 “Ada”' })}
-        ${panel('Q5 · Pernah memakai layanan?', H(st.q5, { total: st.total, clickKey: 'q5', color: '#C94F7C' }), { sub: 'Opsional' })}
-      </div>
+      ${qPanels(st)}
       <div class="grid g2">
-        ${panel('Q4 · Layanan yang diketahui', H(st.q4, { total: st.total, clickKey: 'q4_has', color: '#2F5DA8', max: 10 }), { sub: 'Bisa memilih lebih dari satu → persen terhadap jumlah respons' })}
         ${panel('Perangkat', Charts.donut(st.device_type.map((d) => ({ k: dtype(d.k), n: d.n }))) + H(st.os, { total: st.total, clickKey: 'os', color: '#1B9C85', max: 6 }), { sub: 'Jenis perangkat & sistem operasi' })}
       </div>
       <div class="grid g2">
@@ -119,9 +135,22 @@
     renderTS(); hydrate($('panel-ringkasan'));
   }
 
+  function sessRateGrid(ss) {
+    const some = (k) => (ss[k] || []).some((x) => !/^\((tanpa|tidak)/.test(String(x.k)));
+    const defs = [['by_src', 'Penyelesaian per sumber (?src=)', 'Sumber', 'src'], ['by_entry', 'Penyelesaian per halaman masuk', 'Halaman masuk', 'entry_route'],
+      ['by_utm_source', 'Penyelesaian per utm_source', 'utm_source', 'utm_source'], ['by_utm_medium', 'Penyelesaian per utm_medium', 'utm_medium', 'utm_medium'],
+      ['by_utm_campaign', 'Penyelesaian per utm_campaign', 'utm_campaign', 'utm_campaign'], ['by_utm_content', 'Penyelesaian per utm_content', 'utm_content', 'utm_content'], ['by_utm_term', 'Penyelesaian per utm_term', 'utm_term', 'utm_term']];
+    const cells = defs.filter((d) => some(d[0])).map((d) => panel(d[1], Charts.rateTable(ss[d[0]], d[2], d[3])));
+    let g = '';
+    for (let i = 0; i < cells.length; i += 2) g += `<div class="grid g2">${cells.slice(i, i + 2).join('')}</div>`;
+    return g;
+  }
+
   // ───────────────────────── Sesi (tab) ─────────────────────────
   const SCOLS = [
     { l: 'Mulai (WIB)', sort: 'first_seen', cls: 'nowrap', r: (x) => esc(U.dt(x.first_seen)) },
+    { l: 'utm_source', sort: 'utm_source', cls: 'nowrap', r: (x) => (x.utm_source ? esc(x.utm_source) : '<span class="muted">—</span>') },
+    { l: 'utm_campaign', sort: 'utm_campaign', cls: 'nowrap', r: (x) => (x.utm_campaign ? esc(x.utm_campaign) : '<span class="muted">—</span>') },
     { l: 'Status', sort: 'status', cls: 'nowrap', r: (x) => { const [t, c] = SSTAT[x.status] || [x.status, '']; return `<span class="pill ${c}">${esc(t)}</span>`; } },
     { l: 'Langkah terjauh', sort: 'max_step', cls: 'nowrap', r: (x) => esc(STEP_NAME[x.max_step] || (x.max_step ? 'Langkah ' + x.max_step : 'Baru dibuka')) },
     { l: 'Lama', sort: 'elapsed_ms', cls: 'num nowrap', r: (x) => esc(U.dur(x.elapsed_ms)) },
@@ -161,7 +190,7 @@
       ${noTrace ? `<p class="note">${int(noTrace)} respons pada periode ini tidak punya jejak sesi (mis. pemblokir iklan/skrip, atau dikirim sebelum pelacakan sesi aktif) — angka “Selesai” memang bisa sedikit di bawah total respons.</p>` : ''}
       <div class="grid">${panel('Mulai, selesai, dan berhenti per hari', Charts.stacked(byDay, series, { label: (i) => U.dshort(i.k), tipFn: (i) => `${dayLabel(i.k)} — Selesai: ${int(i.vals[0])} · Tidak selesai: ${int(i.vals[1])} · Mengisi: ${int(i.vals[2])}` }), { sub: 'Berdasarkan hari sesi dimulai (WIB)' })}</div>
       <div class="grid g2">
-        ${panel('Berapa yang sampai ke tiap pertanyaan', H(reach, { total: reachTot || undefined, color: '#750054', max: 5 }) + `<p class="muted small">Persen terhadap yang membuka survei. Q2 hanya muncul bila Q1 = “Ada”.</p>`, { sub: 'Sesi yang mencapai langkah tersebut' })}
+        ${panel('Berapa yang sampai ke tiap pertanyaan', H(reach, { total: reachTot || undefined, color: '#750054', max: 5 }) + `<p class="muted small">Persen terhadap yang membuka survei. Pertanyaan bersyarat hanya muncul bila syaratnya terpenuhi.</p>`, { sub: 'Sesi yang mencapai langkah tersebut' })}
         ${panel('Di mana yang tidak selesai berhenti', H(stop, { total: ss.abandoned || undefined, color: '#C94F7C', max: 6, empty: 'Belum ada yang berhenti di tengah 🎉' }), { sub: 'Langkah terjauh yang sempat dibuka' })}
       </div>
       <div class="grid g3">
@@ -169,10 +198,7 @@
         ${panel('Penyelesaian per OS', Charts.rateTable(ss.by_os || [], 'OS', 'os'))}
         ${panel('Penyelesaian per browser', Charts.rateTable(ss.by_browser || [], 'Browser', 'browser'))}
       </div>
-      <div class="grid g2">
-        ${panel('Penyelesaian per sumber (?src=)', Charts.rateTable(ss.by_src || [], 'Sumber', 'src'))}
-        ${panel('Penyelesaian per halaman masuk', Charts.rateTable(ss.by_entry || [], 'Halaman masuk', 'entry_route'))}
-      </div>
+      ${sessRateGrid(ss)}
       <section class="panel"><header><div><h2>Daftar sesi</h2><p>Satu baris per orang yang membuka survei (tanpa jawaban).</p></div></header>
         <div class="subtabs" role="group" aria-label="Status sesi">${sub('', 'Semua')}${sub('completed', 'Selesai')}${sub('abandoned', 'Tidak selesai')}${sub('in_progress', 'Sedang mengisi')}</div>
         <div class="tbar"><span><b>${int(total)}</b> sesi${total ? ` · menampilkan ${int(from)}–${int(to)}` : ''}</span><span class="grow"></span>
@@ -195,34 +221,57 @@
   function renderAnalitik() {
     const st = S.stats; if (!st) return;
     const T = st.total;
+    const real = (arr, re) => hasData(arr) && arr.some((x) => !re.test(String(x.k)));
+    const cells = [
+      panel('Jenis perangkat', Charts.donut(st.device_type.map((d) => ({ k: dtype(d.k), n: d.n })))),
+      panel('Sistem operasi', H(st.os, { total: T, clickKey: 'os', color: '#1B9C85' })),
+      panel('Browser', H(st.browser, { total: T, clickKey: 'browser', color: '#2F5DA8' })),
+      hasData(st.device_model) ? panel('Model perangkat (top 15)', H(st.device_model, { total: T, color: '#6C5CE7' }), { sub: 'Hanya dari browser yang menyediakannya' }) : '',
+      real(st.src, /^\(tanpa/) ? panel('Sumber (?src=)', H(st.src, { total: T, clickKey: 'src', color: '#FFAF42' }), { sub: 'Tag kampanye pada tautan, mis. ?src=instagram' }) : '',
+      real(st.entry_route, /^\(tidak/) ? panel('Halaman masuk', H(st.entry_route, { total: T, clickKey: 'entry_route', color: '#750054' })) : '',
+      real(st.referrer, /^\(langsung/) ? panel('Situs perujuk (referrer)', H(st.referrer, { total: T, color: '#C94F7C' }), { sub: 'Domain asal klik, bila ada' }) : '',
+      real(st.region, /^\? \/ \?$/) ? panel('Wilayah (negara / provinsi)', H(st.region, { total: T, clickKey: 'region_combo', color: '#1B9C85' }), { sub: 'Perkiraan kasar dari jaringan; IP tidak disimpan' }) : '',
+      real(st.language, /^\(tidak/) ? panel('Bahasa browser', H(st.language, { total: T, clickKey: 'language', color: '#2F5DA8' })) : '',
+      real(st.net_type, /^\(tidak/) ? panel('Jenis koneksi', H(st.net_type, { total: T, color: '#8D8EA8' }), { sub: 'Hanya jika browser melaporkannya' }) : '',
+      panel('Penanda kualitas data', H(st.flags.map((f) => ({ k: LABEL.flagKind(f.k), n: f.n })), { total: T, color: '#B3261E', empty: 'Tidak ada data yang ditandai 🎉' }), { sub: 'Satu respons bisa punya beberapa penanda' }),
+      hasData(st.q1_q5) && S.qs.some((q) => q.key === 'q1') && S.qs.some((q) => q.key === 'q5') && st.questions?.q5?.answered ? panel('Jawaban Q1 × Q5', matrix(st.q1_q5), { sub: 'Silang antara Q1 dan Q5 (versi 1)' }) : '',
+    ].filter(Boolean);
+    let grid = '';
+    for (let i = 0; i < cells.length; i += 3) grid += `<div class="grid g3">${cells.slice(i, i + 3).join('')}</div>`;
     $('panel-analitik').innerHTML = `${printHead()}
       <div class="page-head"><div><h1>Analitik</h1><p>Teknis & sumber trafik responden — ${esc(filterSummary())}</p></div>${actionsBar()}</div>
-      <p class="muted small">Seluruh data teknis anonim: tidak memakai izin lokasi, tidak menyimpan IP mentah. Wilayah = perkiraan kasar (negara/provinsi) dari jaringan.</p>
-      <div class="grid g3">
-        ${panel('Jenis perangkat', Charts.donut(st.device_type.map((d) => ({ k: dtype(d.k), n: d.n }))))}
-        ${panel('Sistem operasi', H(st.os, { total: T, clickKey: 'os', color: '#1B9C85' }))}
-        ${panel('Browser', H(st.browser, { total: T, clickKey: 'browser', color: '#2F5DA8' }))}
-      </div>
-      <div class="grid g3">
-        ${panel('Model perangkat (top 15)', H(st.device_model, { total: T, color: '#6C5CE7', empty: 'Model tidak tersedia pada banyak browser (iOS/Firefox menyembunyikannya).' }), { sub: 'Hanya dari browser yang menyediakannya' })}
-        ${panel('Sumber (?src=)', H(st.src, { total: T, clickKey: 'src', color: '#FFAF42' }), { sub: 'Tag kampanye pada tautan, mis. ?src=instagram' })}
-        ${panel('Halaman masuk', H(st.entry_route, { total: T, clickKey: 'entry_route', color: '#750054' }))}
-      </div>
-      <div class="grid g3">
-        ${panel('Situs perujuk (referrer)', H(st.referrer, { total: T, color: '#C94F7C' }), { sub: 'Domain asal klik, bila ada' })}
-        ${panel('Wilayah (negara / provinsi)', H(st.region, { total: T, clickKey: 'region_combo', color: '#1B9C85' }), { sub: 'Perkiraan kasar dari jaringan; IP tidak disimpan' })}
-        ${panel('Bahasa browser', H(st.language, { total: T, clickKey: 'language', color: '#2F5DA8' }))}
-      </div>
-      <div class="grid g3">
-        ${panel('Jenis koneksi', H(st.net_type, { total: T, color: '#8D8EA8' }), { sub: 'Hanya jika browser melaporkannya' })}
-        ${panel('Penanda kualitas data', H(st.flags.map((f) => ({ k: LABEL.flagKind(f.k), n: f.n })), { total: T, color: '#B3261E', empty: 'Tidak ada data yang ditandai 🎉' }), { sub: 'Satu respons bisa punya beberapa penanda' })}
-        ${panel('Jawaban Q1 × Q5', matrix(st.q1_q5), { sub: 'Silang antara Q1 dan Q5' })}
-      </div>
+      <p class="muted small">Seluruh data teknis anonim: tidak memakai izin lokasi, tidak menyimpan IP mentah. Wilayah = perkiraan kasar (negara/provinsi) dari jaringan. Panel tanpa data otomatis disembunyikan.</p>
+      ${adSection(st)}
+      ${grid}
       <div class="grid g2">
         ${panel('Tren mingguan', Charts.columns(st.by_week.map((w) => ({ ...w })), { width: 640, label: (i) => U.dshort(i.k), height: 200, tipFn: (i) => `Minggu mulai ${U.dlong(i.k)}: ${int(i.n)}`, color: '#750054' }), { sub: 'Minggu dimulai Senin' })}
         ${panel('Tren bulanan', Charts.columns(st.by_month, { width: 640, label: (i) => `${U.MONTHS[+i.k.slice(5, 7) - 1]} ${i.k.slice(2, 4)}`, height: 200, tipFn: (i) => `${U.MONTHS[+i.k.slice(5, 7) - 1]} ${i.k.slice(0, 4)}: ${int(i.n)}`, color: '#FFAF42' }))}
       </div>`;
     hydrate($('panel-analitik'));
+  }
+  // ───────────────────────── Iklan & kampanye (UTM) ─────────────────────────
+  const UTM_KEYS = [['utm_source', 'Sumber iklan (utm_source)'], ['utm_medium', 'Medium (utm_medium)'], ['utm_campaign', 'Kampanye (utm_campaign)'], ['utm_content', 'Materi / kreatif (utm_content)'], ['utm_term', 'Kata kunci (utm_term)']];
+  const isUnset = (k) => /^\(tanpa/.test(String(k));
+  function adSection(st) {
+    const ad = st.ad_traffic || 0;
+    const ss = S.sess;
+    const sessHasUtm = ss && ['by_utm_source', 'by_utm_campaign'].some((k) => (ss[k] || []).some((x) => !isUnset(x.k)));
+    if (!ad && !sessHasUtm) {
+      return `<section class="panel"><header><div><h2>Iklan &amp; kampanye (UTM)</h2><p>Belum ada trafik beratribut iklan.</p></div></header>
+        <p class="note">Tambahkan parameter UTM pada tautan iklan agar tiap respons terlacak sampai ke iklan asalnya, mis.<br><code>https://ruangaman-web.vercel.app/?utm_source=instagram&amp;utm_medium=paid_social&amp;utm_campaign=ruang_aman_des&amp;utm_content=video_a&amp;utm_term=remaja#survei</code><br>Panel sumber, medium, kampanye, materi, dan tingkat penyelesaian per iklan muncul di sini otomatis begitu ada data.</p></section>`;
+    }
+    const T = st.total;
+    const dist = (key) => (st[key] || []).filter((x) => !isUnset(x.k)).length ? panel(UTM_KEYS.find((u) => u[0] === key)[1], H(st[key], { total: T, clickKey: key, color: '#750054', max: 10 })) : '';
+    const rates = (key, head) => (ss && (ss['by_' + key] || []).some((x) => !isUnset(x.k))) ? panel('Penyelesaian per ' + head, Charts.rateTable(ss['by_' + key], head, key), { sub: 'Berapa yang mulai, selesai, dan berhenti dari tiap iklan' }) : '';
+    const combo = hasData(st.utm_combo) ? panel('Kombinasi sumber · medium · kampanye', `<table class="mx"><thead><tr><th>utm_source</th><th>utm_medium</th><th>utm_campaign</th><th>Respons</th></tr></thead><tbody>${st.utm_combo.map((c) => `<tr><td>${esc(c.source || '—')}</td><td>${esc(c.medium || '—')}</td><td${c.campaign ? ` class="clickable" tabindex="0" role="button" data-filter="utm_campaign" data-value="${esc(c.campaign)}"` : ''}>${esc(c.campaign || '—')}</td><td>${int(c.n)} · ${pct(c.n, T)}</td></tr>`).join('')}</tbody></table>`, { sub: 'Klik kampanye untuk memfilter seluruh dasbor' }) : '';
+    const cells = [dist('utm_source'), dist('utm_medium'), dist('utm_campaign'), dist('utm_content'), dist('utm_term'),
+      hasData(st.click_id) ? panel('Jenis ID klik iklan', H(st.click_id, { total: T, color: '#2F5DA8' }), { sub: 'Hanya jenisnya (mis. fbclid, gclid); nilai ID klik tidak disimpan' }) : ''].filter(Boolean);
+    let g = '';
+    for (let i = 0; i < cells.length; i += 3) g += `<div class="grid g3">${cells.slice(i, i + 3).join('')}</div>`;
+    const r2 = [rates('utm_campaign', 'kampanye'), rates('utm_source', 'sumber'), rates('utm_content', 'materi')].filter(Boolean);
+    return `<h2 class="sec">Iklan &amp; kampanye (UTM)</h2>
+      <div class="stat-row">${kpi('Respons dari iklan', int(ad), `${pct(ad, T)} dari respons`)}${kpi('Kampanye berbeda', int((st.utm_campaign || []).filter((x) => !isUnset(x.k)).length), 'utm_campaign unik')}${kpi('Sumber berbeda', int((st.utm_source || []).filter((x) => !isUnset(x.k)).length), 'utm_source unik')}</div>
+      ${g}${combo ? `<div class="grid">${combo}</div>` : ''}${r2.length ? `<div class="grid ${r2.length > 1 ? 'g2' : ''}">${r2.join('')}</div>` : ''}`;
   }
   function analyticsCsv() {
     const st = S.stats; if (!st) return;
@@ -230,11 +279,12 @@
     const add = (sec, list, kf = (x) => x.k) => list.forEach((x) => rows.push([sec, kf(x), x.n, T ? Math.round((x.n / T) * 1000) / 10 : '']));
     rows.push(['ringkasan', 'filter', filterSummary(), ''], ['ringkasan', 'total_respons', st.total, ''], ['ringkasan', 'hari_ini', st.today, ''], ['ringkasan', '7_hari_terakhir', st.last7, ''], ['ringkasan', 'hari_aktif', st.days_active, ''],
       ['ringkasan', 'median_durasi_detik', st.median_duration_ms == null ? '' : Math.round(st.median_duration_ms / 1000), ''], ['ringkasan', 'p90_durasi_detik', st.p90_duration_ms == null ? '' : Math.round(st.p90_duration_ms / 1000), ''],
-      ['ringkasan', 'mengisi_q3', st.q3_filled, ''], ['ringkasan', 'ditandai', st.flagged, ''], ['ringkasan', 'diduga_duplikat', st.dup_suspect, ''], ['ringkasan', 'belum_ke_sheets', st.unsynced, '']);
+      ['ringkasan', 'mengisi_teks', st.text_filled ?? st.q3_filled, ''], ['ringkasan', 'respons_dari_iklan', st.ad_traffic || 0, ''], ['ringkasan', 'ditandai', st.flagged, ''], ['ringkasan', 'diduga_duplikat', st.dup_suspect, ''], ['ringkasan', 'belum_ke_sheets', st.unsynced, '']);
     add('per_hari', st.by_day); add('per_minggu(mulai_senin)', st.by_week); add('per_bulan', st.by_month);
     add('per_jam_wib', st.by_hour, (x) => String(x.k).padStart(2, '0') + ':00'); add('per_hari_minggu', st.by_dow, (x) => U.DOW[x.k]);
-    add('q1', st.q1); add('q2', st.q2); add('q4_layanan_diketahui', st.q4); add('q5', st.q5);
-    st.q1_q5.forEach((x) => rows.push(['q1_x_q5', `${x.a} × ${x.b}`, x.n, T ? Math.round((x.n / T) * 1000) / 10 : '']));
+    for (const q of choiceQs()) add(q.key, (st.questions?.[q.key]?.dist) || []);
+    for (const [k] of UTM_KEYS) add(k, (st[k] || []).filter((x) => !isUnset(x.k)));
+    add('jenis_id_klik', st.click_id || []); add('versi_survei', (st.versions || []).map((v) => ({ k: 'v' + v.k, n: v.n })));
     add('jenis_perangkat', st.device_type); add('sistem_operasi', st.os); add('browser', st.browser); add('model_perangkat', st.device_model);
     add('sumber_src', st.src); add('halaman_masuk', st.entry_route); add('referrer', st.referrer); add('wilayah', st.region); add('bahasa', st.language); add('jenis_koneksi', st.net_type);
     add('penanda_kualitas', st.flags, (x) => LABEL.flagKind(x.k)); add('durasi', st.dur_hist);
@@ -248,7 +298,7 @@
       (ss.reach || []).forEach((x) => rows.push(['sesi_mencapai_langkah', STEP_NAME[x.k] || x.k, x.n, ss.started ? Math.round((x.n / ss.started) * 1000) / 10 : '']));
       (ss.abandoned_at || []).forEach((x) => rows.push(['sesi_berhenti_di', STEP_NAME[x.k] || x.k, x.n, '']));
       (ss.by_day || []).forEach((x) => rows.push(['sesi_per_hari', `${x.k} mulai/selesai/tidak_selesai`, `${x.started}/${x.completed}/${x.abandoned}`, '']));
-      for (const [sec, list] of [['sesi_per_perangkat', ss.by_device_type], ['sesi_per_os', ss.by_os], ['sesi_per_browser', ss.by_browser], ['sesi_per_sumber', ss.by_src], ['sesi_per_halaman_masuk', ss.by_entry]])
+      for (const [sec, list] of [['sesi_per_perangkat', ss.by_device_type], ['sesi_per_os', ss.by_os], ['sesi_per_browser', ss.by_browser], ['sesi_per_sumber', ss.by_src], ['sesi_per_halaman_masuk', ss.by_entry], ['sesi_per_utm_source', ss.by_utm_source], ['sesi_per_utm_medium', ss.by_utm_medium], ['sesi_per_utm_campaign', ss.by_utm_campaign], ['sesi_per_utm_content', ss.by_utm_content], ['sesi_per_utm_term', ss.by_utm_term]])
         (list || []).forEach((x) => rows.push([sec, `${x.k} mulai/selesai/tidak_selesai`, `${x.started}/${x.completed}/${x.abandoned}`, x.completed + x.abandoned ? Math.round((x.completed / (x.completed + x.abandoned)) * 1000) / 10 : '']));
     }
     U.download(`ruangaman-analitik-${U.stamp()}.csv`, U.csv(['bagian', 'kunci', 'jumlah', 'persen'], rows));
@@ -261,16 +311,13 @@
   }
 
   // ───────────────────────── Respons (tabel) ─────────────────────────
-  const COLS = [
+  const COLS_BASE = [
     { k: 'created_at', l: 'Waktu (WIB)', sort: 'created_at', def: 1, cls: 'nowrap', r: (x) => esc(U.dt(x.created_at)) },
-    { k: 'q1', l: 'Q1', sort: 'q1', def: 1, cls: 'nowrap', r: (x) => esc(x.q1) },
-    { k: 'q2', l: 'Q2', sort: 'q2', def: 1, cls: 'nowrap', r: (x) => (x.q2 ? esc(x.q2) : '<span class="muted">—</span>') },
-    { k: 'q3', l: 'Q3 (teks)', def: 1, cls: 'q3col', r: (x) => (x.q3 ? `<span class="q3" title="${esc(x.q3)}">${esc(x.q3)}</span>` : '<span class="muted">—</span>') },
-    { k: 'q4', l: 'Q4', def: 1, cls: 'nowrap', r: (x) => (x.q4?.length ? `<span title="${esc(x.q4.join(' | '))}">${x.q4.length} layanan</span>` : '<span class="muted">—</span>') },
-    { k: 'q5', l: 'Q5', sort: 'q5', def: 1, cls: 'nowrap', r: (x) => (x.q5 ? esc(x.q5) : '<span class="muted">—</span>') },
+    '@@QCOLS@@',
     { k: 'device_type', l: 'Perangkat', sort: 'device_type', def: 1, cls: 'nowrap', r: (x) => esc((dtype(x.device_type) || '—') + (x.device_model ? ' · ' + x.device_model : '')) },
     { k: 'os', l: 'OS', sort: 'os', def: 1, cls: 'nowrap', r: (x) => esc(((x.os || '—') + ' ' + (x.os_ver || '')).trim()) },
     { k: 'browser', l: 'Browser', sort: 'browser', def: 1, cls: 'nowrap', r: (x) => esc(((x.browser || '—') + ' ' + (x.browser_ver ? x.browser_ver.split('.')[0] : '')).trim()) },
+    '@@UTMCOLS@@',
     { k: 'src', l: 'Sumber', sort: 'src', def: 1, r: (x) => (x.src ? esc(x.src) : '<span class="muted">—</span>') },
     { k: 'duration_ms', l: 'Durasi', sort: 'duration_ms', def: 1, cls: 'num nowrap', r: (x) => esc(U.dur(x.duration_ms)) },
     { k: 'status', l: 'Status', def: 1, cls: 'stcol', r: (x) => pills(x) },
@@ -279,8 +326,27 @@
     { k: 'language', l: 'Bahasa', r: (x) => esc(x.language || '—') },
     { k: 'net_type', l: 'Koneksi', r: (x) => esc(x.net_type || '—') },
     { k: 'screen', l: 'Layar', cls: 'nowrap', r: (x) => (x.screen_w ? `${x.screen_w}×${x.screen_h}` : '—') },
+    { k: 'survey_version', l: 'Versi', sort: 'survey_version', cls: 'nowrap', r: (x) => 'v' + esc(x.survey_version ?? 1) },
     { k: 'id', l: 'ID', cls: 'nowrap', r: (x) => `<code>${esc(String(x.id).slice(0, 8))}</code>` },
   ];
+  const dash = '<span class="muted">—</span>';
+  // jawaban satu pertanyaan dari kolom `answers` (cadangan: kolom lama q1..q5 untuk baris lama)
+  const ansOf = (x, key) => (x.answers && x.answers[key] !== undefined ? x.answers[key] : x[key]);
+  function ansCell(q, x) {
+    const v = ansOf(x, q.key);
+    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return dash;
+    if (q.type === 'multi') return `<span title="${esc(v.join(' | '))}">${v.length} pilihan</span>`;
+    if (q.type === 'text') return `<span class="q3" title="${esc(v)}">${esc(v)}</span>`;
+    return esc(v);
+  }
+  const SORTABLE_Q = ['q1', 'q2', 'q5'];
+  function colList() {
+    const adOn = (S.stats?.ad_traffic || 0) > 0;
+    const qcols = S.qs.map((q) => ({ k: 'a_' + q.key, l: q.label, tip: q.text, sort: SORTABLE_Q.includes(q.key) ? q.key : undefined, def: q.inLive ? 1 : 0, cls: q.type === 'text' ? 'q3col' : 'nowrap', r: (x) => ansCell(q, x) }));
+    const ucols = [['utm_source', 'utm_source', 1], ['utm_medium', 'utm_medium', 0], ['utm_campaign', 'utm_campaign', 1], ['utm_content', 'utm_content', 0], ['utm_term', 'utm_term', 0]]
+      .map(([k, l, d]) => ({ k, l, sort: ['utm_source', 'utm_medium', 'utm_campaign'].includes(k) ? k : undefined, def: d && adOn ? 1 : 0, cls: 'nowrap', r: (x) => (x[k] ? esc(x[k]) : dash) }));
+    return COLS_BASE.flatMap((c) => (c === '@@QCOLS@@' ? qcols : c === '@@UTMCOLS@@' ? ucols : [c]));
+  }
   function pills(x) {
     const out = [];
     if (x.deleted_at) out.push('<span class="pill del">Dihapus</span>');
@@ -290,7 +356,7 @@
     if (!x.sheet_synced_at) out.push('<span class="pill sync" title="Belum tercadangkan ke Google Sheets">Belum ke Sheets</span>');
     return out.join('') || '<span class="pill ok">OK</span>';
   }
-  const visCols = () => COLS.filter((c) => (S.cols ? S.cols.includes(c.k) : c.def));
+  const visCols = () => colList().filter((c) => (S.cols ? S.cols.includes(c.k) : c.def));
 
   function renderRespons() {
     const el = $('panel-respons'); if (!el) return;
@@ -313,7 +379,7 @@
       <div class="page-head"><div><h1>Respons</h1><p>${esc(filterSummary())}</p></div>${actionsBar()}</div>
       <div class="tbar"><span><b>${int(total)}</b> respons${total ? ` · menampilkan ${int(from)}–${int(to)}` : ''}</span><span class="grow"></span>
         <label class="sr-only" for="pg-size">Baris per halaman</label><select id="pg-size" class="sm">${[25, 50, 100, 200].map((n) => `<option value="${n}" ${n === S.size ? 'selected' : ''}>${n} / halaman</option>`).join('')}</select>
-        <div class="colmenu"><button class="ghost sm" id="btn-cols" aria-haspopup="true">Kolom ▾</button><div class="colpop" hidden>${COLS.map((c) => `<label><input type="checkbox" data-col="${c.k}" ${visCols().includes(c) ? 'checked' : ''}> ${esc(c.l)}</label>`).join('')}</div></div></div>
+        <div class="colmenu"><button class="ghost sm" id="btn-cols" aria-haspopup="true">Kolom ▾</button><div class="colpop" hidden>${(() => { const vc = visCols().map((c) => c.k); return colList().map((c) => `<label><input type="checkbox" data-col="${c.k}" ${vc.includes(c.k) ? 'checked' : ''}> ${esc(c.l)}${c.tip ? ' · ' + esc(A.shortText(c.tip, 30)) : ''}</label>`).join(''); })()}</div></div></div>
       ${bulk}
       <div class="tablewrap"><table class="data"><caption class="sr-only">Daftar respons survei</caption><thead><tr><th class="c" scope="col"><input type="checkbox" id="pick-all" ${allSel ? 'checked' : ''} aria-label="Pilih semua di halaman ini"></th>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length + 1}" class="empty">Tidak ada respons yang cocok dengan filter.</td></tr>`}</tbody></table></div>
       <div class="pager"><span class="muted small">Halaman ${S.page} dari ${int(pages)}</span><span class="grow"></span>
@@ -342,6 +408,16 @@
 
   // ───────────────────────── panel detail ─────────────────────────
   let lastFocus = null;
+  function drawerAns(q, x) {
+    const v = ansOf(x, q.key);
+    const empty = v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+    const lab = (val) => (q.options.find((o) => o.value === val) || {}).label || val;
+    let body;
+    if (empty) body = `<p class="muted">${q.type === 'text' ? 'dilewati' : q.required ? 'tidak ditanyakan / tidak dijawab' : 'tidak dijawab'}</p>`;
+    else if (q.type === 'multi') body = `<ul>${v.map((o) => `<li>${esc(lab(o))}</li>`).join('')}</ul>`;
+    else body = `<p>${esc(q.type === 'text' ? v : lab(v))}</p>`;
+    return `<div class="ans"><h3>${esc(q.label + ' · ' + q.text)}</h3>${body}</div>`;
+  }
   function openDrawer(id) {
     const row = S.list.rows.find((r) => r.id === id); if (!row) return;
     S.drawerRow = row; lastFocus = document.activeElement;
@@ -351,16 +427,13 @@
     const admin = isAdmin();
     $('drawer-body').innerHTML = `
       <div>${pills(x)}</div>
-      <div class="ans"><h3>Q1 · Ada layanan di sekitarmu?</h3><p>${esc(x.q1)}</p></div>
-      <div class="ans"><h3>Q2 · Seberapa mudah dijangkau?</h3><p>${x.q2 ? esc(x.q2) : '<span class="muted">tidak ditanyakan</span>'}</p></div>
-      <div class="ans"><h3>Q3 · Ke mana mencari bantuan (teks bebas)</h3><p>${x.q3 ? esc(x.q3) : '<span class="muted">dilewati</span>'}</p></div>
-      <div class="ans"><h3>Q4 · Layanan yang diketahui</h3>${x.q4?.length ? `<ul>${x.q4.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : '<p class="muted">tidak ada</p>'}</div>
-      <div class="ans"><h3>Q5 · Pernah memakai layanan</h3><p>${x.q5 ? esc(x.q5) : '<span class="muted">tidak dijawab</span>'}</p></div>
+      ${S.qs.filter((q) => ansOf(x, q.key) !== undefined || q.inLive).map((q) => drawerAns(q, x)).join('')}
       <dl class="kv">${kv('Waktu (WIB)', U.dt(x.created_at))}${kv('Lama mengisi', U.dur(x.duration_ms))}${kv('Rincian per langkah', steps)}
         ${kv('Perangkat', `${dtype(x.device_type) || ''} ${x.device_model || ''}`.trim())}${kv('Sistem operasi', `${x.os || ''} ${x.os_ver || ''}`.trim())}${kv('Browser', `${x.browser || ''} ${x.browser_ver || ''}`.trim())}
         ${kv('Layar / viewport', x.screen_w ? `${x.screen_w}×${x.screen_h} / ${x.viewport_w}×${x.viewport_h} @${x.dpr || '?'}x` : '')}${kv('Layar sentuh', x.touch === null ? '' : x.touch ? 'ya' : 'tidak')}
         ${kv('Bahasa', x.language)}${kv('Zona waktu perangkat', x.tz)}${kv('Koneksi', x.net_type)}${kv('Wilayah', x.country ? `${x.country} / ${x.region || '?'}` : '')}
         ${kv('Halaman masuk', x.entry_route)}${kv('Sumber (?src)', x.src)}${kv('Referrer', x.referrer_host)}
+        ${kv('Versi survei', 'v' + (x.survey_version ?? 1))}${kv('utm_source', x.utm_source)}${kv('utm_medium', x.utm_medium)}${kv('utm_campaign', x.utm_campaign)}${kv('utm_content', x.utm_content)}${kv('utm_term', x.utm_term)}${kv('Jenis ID klik iklan', x.click_id_type)}
         ${kv('Penanda', x.flag_reason)}${kv('Masuk ke Sheets', x.sheet_synced_at ? U.dt(x.sheet_synced_at) : 'belum')}${kv('Dihapus pada', x.deleted_at ? U.dt(x.deleted_at) : '')}
         ${kv('User-Agent', x.ua)}${kv('ID', x.id)}${kv('Versi skema', x.schema_version)}</dl>
       ${admin ? `<div class="row gap"><button class="ghost" data-one="${x.is_test ? 'untest' : 'test'}">${x.is_test ? 'Hapus tanda uji' : 'Tandai data uji'}</button>${x.deleted_at ? '<button class="ghost" data-one="restore">Pulihkan</button>' : '<button class="danger" data-one="delete">Hapus (arsip)</button>'}</div>` : '<p class="muted small">Peran penampil: tidak dapat mengubah data.</p>'}`;

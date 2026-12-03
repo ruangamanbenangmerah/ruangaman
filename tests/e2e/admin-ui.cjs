@@ -43,7 +43,9 @@ function makeRows(n) {
   }
   return rows;
 }
-const ALL = makeRows(120);
+const V1DEF = JSON.parse(fs.readFileSync(path.join(ROOT, 'api/_lib/survey-v1.json'), 'utf8'));
+const ALL = makeRows(120).map((r, i) => ({ ...r, survey_version: 1, answers: Object.fromEntries(Object.entries({ q1: r.q1, q2: r.q2, q3: r.q3, q4: r.q4, q5: r.q5 }).filter(([, v]) => v !== null)),
+  utm_source: i % 3 === 0 ? 'instagram' : null, utm_medium: i % 3 === 0 ? 'paid_social' : null, utm_campaign: i % 3 === 0 ? 'ruang_aman_des' : null, utm_content: i % 3 === 0 ? 'video_a' : null, utm_term: null, click_id_type: i % 3 === 0 ? 'fbclid' : null }));
 
 function makeStats(f) {
   const days = []; const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); for (let i = 0; i < 40; i++) days.push({ k: new Date(new Date(today + 'T00:00:00Z').getTime() - (39 - i) * 86400000).toISOString().slice(0, 10), n: 10 + (i % 7) });
@@ -58,6 +60,11 @@ function makeStats(f) {
     src: [{ k: 'instagram', n: 300 }, { k: '(tanpa src)', n: 182 }], entry_route: [{ k: '#/survei', n: 482 }], referrer: [{ k: 'instagram.com', n: 300 }], region: [{ k: 'ID / Jawa Barat', n: 200 }, { k: '? / ?', n: 10 }],
     language: [{ k: 'id-ID', n: 470 }], net_type: [{ k: '4g', n: 300 }], flags: [{ k: 'too_fast', n: 7 }, { k: 'unknown_option:q1', n: 2 }],
     funnel: [{ k: 1, n: 700 }, { k: 2, n: 500 }, { k: 3, n: 480 }], leave: [{ k: 1, n: 100 }], submit_ok_sessions: 482, submit_fail_sessions: 3,
+    versions: [{ k: 1, n: 482 }], text_filled: 140, ad_traffic: 160,
+    questions: { q1: { type: 'single', asked: 482, answered: 482, dist: [{ k: 'Ada', n: 300 }, { k: 'Tidak ada', n: 182 }] }, q2: { type: 'single', asked: 482, answered: 300, dist: [{ k: 'Mudah', n: 180 }, { k: 'Sulit', n: 120 }] },
+      q3: { type: 'text', asked: 482, answered: 140, dist: [] }, q4: { type: 'multi', asked: 482, answered: 482, dist: [{ k: 'SAPA 129 (KemenPPPA)', n: 400 }, { k: 'Puskesmas / rumah sakit', n: 120 }] }, q5: { type: 'single', asked: 482, answered: 400, dist: [{ k: 'Tidak', n: 400 }] } },
+    utm_source: [{ k: 'instagram', n: 120 }, { k: '(tanpa utm_source)', n: 362 }], utm_medium: [{ k: 'paid_social', n: 120 }, { k: '(tanpa utm_medium)', n: 362 }], utm_campaign: [{ k: 'ruang_aman_des', n: 90 }, { k: 'promo_b', n: 30 }, { k: '(tanpa utm_campaign)', n: 362 }],
+    utm_content: [{ k: 'video_a', n: 80 }], utm_term: [{ k: '(tanpa utm_term)', n: 482 }], click_id: [{ k: 'fbclid', n: 110 }], utm_combo: [{ source: 'instagram', medium: 'paid_social', campaign: 'ruang_aman_des', n: 90 }, { source: 'instagram', medium: 'paid_social', campaign: 'promo_b', n: 30 }],
     pipeline: { total_all: 500, test_rows: 12, deleted_rows: 6, outbox_pending: 2, outbox_failing: 0, last_submission_at: '2026-12-03T05:40:00Z', errors_24h: 1 },
   };
 }
@@ -74,7 +81,8 @@ function makeSessStats(f) {
     abandoned_at: [{ k: 1, n: 5 }, { k: 3, n: a - 5 }], reach: [{ k: 1, n }, { k: 2, n: n - 5 }, { k: 3, n: n - 8 }, { k: 4, n: c + 2 }, { k: 5, n: c }],
     by_day: [{ k: today, started: n, completed: c, abandoned: a }],
     by_device_type: [{ k: 'mobile', started: 70, completed: 40, abandoned: 28 }, { k: '(tidak diketahui)', started: 2, completed: 0, abandoned: 2 }], by_os: [{ k: 'Android', started: 70, completed: 40, abandoned: 28 }], by_browser: [{ k: 'Chrome', started: 100, completed: 60, abandoned: 37 }],
-    by_src: [{ k: 'instagram', started: 60, completed: 40, abandoned: 15 }, { k: '(tanpa src)', started: 40, completed: 20, abandoned: 22 }], by_entry: [{ k: '#/survei', started: 100, completed: 60, abandoned: 37 }] };
+    by_src: [{ k: 'instagram', started: 60, completed: 40, abandoned: 15 }, { k: '(tanpa src)', started: 40, completed: 20, abandoned: 22 }], by_entry: [{ k: '#/survei', started: 100, completed: 60, abandoned: 37 }],
+    by_utm_source: [{ k: 'instagram', started: 50, completed: 30, abandoned: 18 }, { k: '(tanpa utm_source)', started: 50, completed: 30, abandoned: 19 }], by_utm_campaign: [{ k: 'ruang_aman_des', started: 40, completed: 25, abandoned: 14 }, { k: '(tanpa utm_campaign)', started: 60, completed: 35, abandoned: 23 }], by_utm_medium: [], by_utm_content: [], by_utm_term: [] };
 }
 
 // ─────────── pemasangan mock ───────────
@@ -83,8 +91,8 @@ async function newApp(browser, base, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: o.width, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   const log = { rpc: [], patch: [], authPut: [], fetches: [], console: [], pageErrors: [] };
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) log.console.push(m.text()); });
-  page.on('pageerror', (e) => log.pageErrors.push(String(e)));
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { log.console.push(m.text()); if (process.env.DEBUG) console.log('CONSOLE', m.text()); } });
+  page.on('pageerror', (e) => { log.pageErrors.push(String(e)); if (process.env.DEBUG) console.log('PAGEERR', String(e)); });
   const st = { aal: o.mfa === 'off' ? 'aal1' : 'aal1', verified: o.mfa === 'verify', factors: o.mfa === 'verify' ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [], mustChange: o.mustChange };
   const user = () => ({ id: 'u1', aud: 'authenticated', email: 'admin@x.id', role: 'authenticated', app_metadata: {}, user_metadata: { must_change_password: st.mustChange }, created_at: '2026-01-01T00:00:00Z', factors: st.factors });
   const session = (aal) => ({ access_token: jwt({ aal, amr: [{ method: aal === 'aal2' ? 'totp' : 'password', timestamp: 1 }] }), refresh_token: 'r', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: user() });
@@ -116,6 +124,9 @@ async function newApp(browser, base, opts = {}) {
       const tok = (req.headers().authorization || '').replace('Bearer ', ''); const claims = JSON.parse(Buffer.from(tok.split('.')[1] || 'e30', 'base64url').toString() || '{}');
       if (requireMfa && claims.aal !== 'aal2') return j(r, { code: 'P0001', message: 'not authorized' }, 400);
       if (name === 'admin_facets') return j(r, { device_type: ['desktop', 'mobile'], os: ['Android', 'Windows'], browser: ['Chrome'], src: ['instagram'], entry_route: ['#/survei'], region: [{ country: 'ID', region: 'Jawa Barat' }], language: ['id-ID'] });
+      if (name === 'survey_validate') return j(r, (body.def.questions || []).some((q) => !q.text) ? 'teks pertanyaan kosong' : null);
+      if (name === 'admin_survey_save') { log.saved = body; return j(r, 2); }
+      if (name === 'admin_survey_publish' || name === 'admin_survey_discard') return j(r, 2);
       if (name === 'admin_stats') return j(r, makeStats(body.p_f || {}));
       if (name === 'admin_session_stats') return opts.sessFail ? j(r, { code: 'P0001', message: 'boom sesi' }, 400) : j(r, makeSessStats(body.p_f || {}));
       if (name === 'admin_session_list') {
@@ -133,6 +144,7 @@ async function newApp(browser, base, opts = {}) {
       }
     }
     if (p === '/rest/v1/admin_users') return j(r, [{ role: o.role }]);
+    if (p === '/rest/v1/survey_versions') return j(r, [{ version: 1, definition: V1DEF, status: 'live', note: 'Versi awal', created_by: null, created_at: '2026-11-01T00:00:00Z', published_at: '2026-11-01T00:00:00Z' }]);
     if (p === '/rest/v1/survey_options') return j(r, [['q1', 'Ada', 1], ['q1', 'Tidak ada', 2], ['q2', 'Mudah', 1], ['q2', 'Sulit', 2], ['q4', 'SAPA 129 (KemenPPPA)', 1], ['q5', 'Tidak', 1]].map(([question, option, sort_order]) => ({ question, option, sort_order })));
     if (p === '/rest/v1/submissions' && m === 'PATCH') { log.patch.push({ q: url.search, body: JSON.parse(req.postData() || '{}') }); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-1/2', 'access-control-expose-headers': 'content-range' }, body: '[]' }); }
     if (p === '/rest/v1/error_log') return j(r, [{ at: '2026-12-03T04:00:00Z', source: 'submit', message: 'contoh <b>error</b>' }]);
@@ -146,6 +158,8 @@ async function newApp(browser, base, opts = {}) {
 }
 
 async function login(page, base, { pass = 'Correct-Horse-9!' } = {}) {
+  await page.addInitScript(() => { window.__DBG = !!1; });
+  if (process.env.DEBUG) setTimeout(async () => { console.log('DBG banner:', await page.locator('#banner').innerText().catch(() => '?'), '| app hidden:', await page.locator('#scr-app').isHidden().catch(() => '?'), '| denied:', await page.locator('#scr-denied').isHidden().catch(() => '?')); }, 6000);
   await page.goto(base + '/admin/');
   await page.locator('#login-email').fill('admin@x.id'); await page.locator('#login-pass').fill(pass);
   await page.locator('#login-btn').click();
@@ -224,11 +238,11 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     await page.waitForFunction(() => document.querySelectorAll('.chip').length === 0);
     assert.equal(await page.locator('#f-device_type').inputValue(), '');
     // klik batang Q1 memfilter
-    await page.locator('[data-filter=q1][data-value=Ada]').click();
+    await page.locator('[data-filter=a_q1][data-value=Ada]').click();
     await page.waitForFunction(() => /Q1: Ada/.test(document.getElementById('chips').innerText));
     // pencarian teks dengan debounce
     await page.locator('#btn-reset').click(); await page.locator('#f-search').fill('SAPA');
-    await page.waitForFunction(() => /Q3 memuat: SAPA/.test(document.getElementById('chips').innerText));
+    await page.waitForFunction(() => /Teks memuat: SAPA/.test(document.getElementById('chips').innerText));
     await ctx.close();
   });
 
@@ -294,6 +308,61 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     const u = new URL(log.fetches.find((x) => x.includes('admin-export'))); assert.equal(u.searchParams.get('sep'), 'semicolon');
     assert.equal(JSON.parse(u.searchParams.get('f')).device_type, 'mobile');
     await ctx.close();
+  });
+
+  await t('UTM: panel iklan & kampanye, klik kampanye memfilter, filter UTM dikirim ke server', async () => {
+    const { ctx, page, log } = await newApp(browser, base);
+    await login(page, base); await page.locator('.kpis').waitFor();
+    await page.locator('[data-tab=analitik]').click();
+    const txt = await page.locator('#panel-analitik').innerText();
+    assert.match(txt, /Iklan & kampanye \(UTM\)/); assert.match(txt, /ruang_aman_des/); assert.match(txt, /fbclid/); assert.match(txt, /Respons dari iklan/);
+    assert.ok(!/Model tidak tersedia/.test(txt), 'tidak boleh ada panel "tidak tersedia"');
+    await page.locator('td.clickable[data-filter=utm_campaign]').first().dispatchEvent('click');
+    const f = await eventually(() => log.rpc.filter((r) => r[0] === 'admin_stats').pop()[1].p_f.utm_campaign ? log.rpc.filter((r) => r[0] === 'admin_stats').pop()[1].p_f : null);
+    assert.equal(f.utm_campaign, 'ruang_aman_des');
+    assert.match(await page.locator('#chips').innerText(), /utm_campaign: ruang_aman_des/);
+    await page.locator('#btn-more').click();
+    await page.locator('#f-ad').selectOption('yes');
+    assert.equal((await eventually(() => log.rpc.filter((r) => r[0] === 'admin_stats').pop()[1].p_f.ad === 'yes' ? 1 : 0)), 1);
+    await ctx.close();
+  });
+
+  await t('panel kosong disembunyikan (model perangkat, referrer, UTM tanpa data) + petunjuk UTM', async () => {
+    const { ctx, page } = await newApp(browser, base);
+    await page.route('**/rest/v1/rpc/admin_stats', async (r) => { const j0 = makeStats({}); j0.device_model = []; j0.referrer = [{ k: '(langsung / tanpa referrer)', n: 482 }]; j0.net_type = [{ k: '(tidak diketahui)', n: 482 }]; j0.ad_traffic = 0; for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id', 'utm_combo']) j0[k] = []; await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(j0) }); });
+    await page.route('**/rest/v1/rpc/admin_session_stats', async (r) => { const j1 = makeSessStats({}); for (const k of ['by_utm_source', 'by_utm_campaign']) j1[k] = []; await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(j1) }); });
+    await login(page, base); await page.locator('.kpis').waitFor();
+    await page.locator('[data-tab=analitik]').click();
+    const txt = await page.locator('#panel-analitik').innerText();
+    assert.ok(!/Model perangkat/.test(txt)); assert.ok(!/Situs perujuk/.test(txt)); assert.ok(!/Jenis koneksi/.test(txt));
+    assert.match(txt, /Belum ada trafik beratribut iklan/); assert.match(txt, /utm_campaign=/);
+    await ctx.close();
+  });
+
+  await t('tab Survei: riwayat versi, editor draf (admin) memvalidasi & menyimpan; viewer hanya melihat', async () => {
+    const { ctx, page, log } = await newApp(browser, base);
+    await login(page, base); await page.locator('.kpis').waitFor();
+    await page.locator('[data-tab=survei]').click();
+    assert.match(await page.locator('#panel-survei').innerText(), /v1/);
+    await page.locator('[data-ed=new]').click();
+    await page.locator('.ed-q').first().waitFor();
+    assert.equal(await page.locator('.ed-q').count(), 5);
+    await page.locator('[data-ed=add]').click();
+    assert.equal(await page.locator('.ed-q').count(), 6);
+    await page.locator('.ed-q').nth(5).locator('[data-f=key]').fill('usia');
+    await page.locator('[data-ed=validate]').click();
+    await page.getByText('teks pertanyaan kosong').waitFor();
+    await page.locator('.ed-q').nth(5).locator('[data-f=text]').fill('Berapa usiamu?');
+    await page.locator('.ed-q').nth(5).locator('[data-f=optionsText]').fill('< 20\n20 ke atas');
+    await page.locator('[data-ed=save]').click();
+    await page.getByText(/Draf v2 tersimpan/).waitFor();
+    const saved = log.saved.p_def.questions; assert.equal(saved.length, 6); assert.equal(saved[5].key, 'usia'); assert.deepEqual(saved[5].options.map((o) => o.value), ['< 20', '20 ke atas']);
+    assert.equal(saved[1].showIf.q, 'q1'); assert.equal(saved[3].exclusive[0], 'Tidak ada yang aku ketahui');
+    await ctx.close();
+    const v = await newApp(browser, base, { role: 'viewer' });
+    await login(v.page, base); await v.page.locator('.kpis').waitFor(); await v.page.locator('[data-tab=survei]').click();
+    assert.ok(await v.page.locator('[data-ed=new]').count() === 0, 'viewer tidak boleh membuat draf');
+    await v.ctx.close();
   });
 
   await t('analitik: panel teknis + CSV analitik aman (rumus dinetralkan) + cetak', async () => {
@@ -384,9 +453,9 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     assert.equal((await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_stats' && r[1].p_f.device_type === 'mobile').pop()))[1].p_f.device_type, 'mobile');
     assert.ok(!('sstatus' in log.rpc.filter((r) => r[0] === 'admin_session_stats').pop()[1].p_f), 'status tidak boleh ikut ke stats');
     // filter jawaban tidak ikut ke sesi + catatan tampil
-    await page.locator('#btn-reset').click(); await page.locator('#f-q1').selectOption('Ada');
+    await page.locator('#btn-reset').click(); await page.locator('#f-a_q1').selectOption('Ada');
     await page.waitForFunction(() => /Filter jawaban/.test(document.getElementById('panel-sesi').innerText));
-    const sf = await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_stats').pop()); assert.ok(!('q1' in sf[1].p_f), 'filter jawaban bocor ke sesi');
+    const sf = await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_stats').pop()); assert.ok(!('answers' in sf[1].p_f), 'filter jawaban bocor ke sesi');
     // CSV sesi
     const dl = page.waitForEvent('download'); await page.locator('[data-act=csv-sessions]').click(); await dl;
     assert.ok(log.fetches.some((u) => /kind=sessions/.test(u)), 'ekspor sesi tidak memanggil kind=sessions');

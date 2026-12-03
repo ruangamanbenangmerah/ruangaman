@@ -10,15 +10,16 @@
   });
 
   // ───────────────────────── state ─────────────────────────
-  const TABS = ['ringkasan', 'respons', 'sesi', 'analitik', 'sistem'];
-  const FILTER_KEYS = ['q1', 'q2', 'q5', 'q4_has', 'device_type', 'os', 'browser', 'src', 'entry_route', 'regionSel', 'language', 'flag', 'search', 'dur_min', 'dur_max'];
-  const blankFilters = () => ({ preset: 'all', from: '', to: '', q1: '', q2: '', q5: '', q4_has: '', device_type: '', os: '', browser: '', src: '', entry_route: '', regionSel: '', language: '', flag: '', search: '', dur_min: '', dur_max: '', include_test: false, include_deleted: false });
+  const TABS = ['ringkasan', 'respons', 'sesi', 'analitik', 'survei', 'sistem'];
+  const BASE_FILTER_KEYS = ['device_type', 'os', 'browser', 'src', 'entry_route', 'regionSel', 'language', 'flag', 'search', 'dur_min', 'dur_max', 'version', 'ad', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+  const FILTER_KEYS = [...BASE_FILTER_KEYS]; // + 'a_<key>' untuk tiap pertanyaan pilihan (diisi saat definisi survei dimuat)
+  const blankFilters = () => ({ preset: 'all', from: '', to: '', device_type: '', os: '', browser: '', src: '', entry_route: '', regionSel: '', language: '', flag: '', search: '', dur_min: '', dur_max: '', version: '', ad: '', utm_source: '', utm_medium: '', utm_campaign: '', utm_content: '', utm_term: '', include_test: false, include_deleted: false });
   const S = {
     user: null, role: null, tab: 'ringkasan', f: blankFilters(), facets: null, options: null,
     stats: null, list: { total: 0, rows: [] }, sort: 'created_at', dir: 'desc', page: 1, size: 50, sel: new Set(),
     tsMode: 'day', auto: 0, lastRefresh: 0, seq: 0, lseq: 0, sheet: null, drawerRow: null, ready: false,
     cols: null, listDirty: true, sysLoaded: false,
-    sess: null, slist: { total: 0, rows: [] }, sstatus: '', ssort: 'first_seen', sdir: 'desc', spage: 1, ssize: 50, slistDirty: true, sseq: 0,
+    qs: [], versions: [], live: 1, sess: null, slist: { total: 0, rows: [] }, sstatus: '', ssort: 'first_seen', sdir: 'desc', spage: 1, ssize: 50, slistDirty: true, sseq: 0,
   };
   const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* abaikan */ } } };
 
@@ -26,7 +27,7 @@
     device_type: { mobile: 'Ponsel', tablet: 'Tablet', desktop: 'Desktop', other: 'Lainnya' },
     flagKind: (f) => (f.startsWith('unknown_option') ? `Opsi tak dikenal (${f.split(':')[1] || '?'})` : f === 'too_fast' ? 'Terlalu cepat (<3 dtk)' : f === 'possible_duplicate' ? 'Diduga duplikat' : f),
   };
-  const FIELD_NAME = { q1: 'Q1', q2: 'Q2', q5: 'Q5', q4_has: 'Q4 tahu', device_type: 'Perangkat', os: 'OS', browser: 'Browser', src: 'Sumber', entry_route: 'Halaman masuk', regionSel: 'Wilayah', language: 'Bahasa', flag: 'Status', search: 'Q3 memuat', dur_min: 'Durasi ≥ (dtk)', dur_max: 'Durasi ≤ (dtk)', include_test: 'Termasuk data uji', include_deleted: 'Termasuk yang dihapus' };
+  const FIELD_NAME = { version: 'Versi survei', ad: 'Trafik', utm_source: 'utm_source', utm_medium: 'utm_medium', utm_campaign: 'utm_campaign', utm_content: 'utm_content', utm_term: 'utm_term', device_type: 'Perangkat', os: 'OS', browser: 'Browser', src: 'Sumber', entry_route: 'Halaman masuk', regionSel: 'Wilayah', language: 'Bahasa', flag: 'Status', search: 'Teks memuat', dur_min: 'Durasi ≥ (dtk)', dur_max: 'Durasi ≤ (dtk)', include_test: 'Termasuk data uji', include_deleted: 'Termasuk yang dihapus' };
   const FLAG_NAME = { clean: 'Bersih', flagged: 'Ditandai', dup: 'Diduga duplikat', unsynced: 'Belum ke Sheets' };
 
   // ───────────────────────── util UI ─────────────────────────
@@ -191,12 +192,20 @@
   function writeFilters() {
     const f = S.f;
     $('f-preset').value = f.preset; $('f-from').value = f.from; $('f-to').value = f.to; $('f-custom').hidden = f.preset !== 'custom';
-    for (const k of FILTER_KEYS) { const el = $('f-' + k); if (el) el.value = f[k] ?? ''; }
+    for (const k of FILTER_KEYS) {
+      const el = $('f-' + k); if (!el) continue;
+      const v = f[k] ?? '';
+      // nilai dari klik grafik / URL yang belum ada di daftar pilihan → tambahkan agar filter tidak hilang
+      if (el.tagName === 'SELECT' && v && ![...el.options].some((o) => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = filterLabel(k, v); el.appendChild(o); }
+      el.value = v;
+    }
     $('f-include_test').checked = !!f.include_test; $('f-include_deleted').checked = !!f.include_deleted;
   }
   function filterLabel(k, v) {
     if (k === 'device_type') return LABEL.device_type[v] || v;
     if (k === 'flag') return FLAG_NAME[v] || v;
+    if (k === 'ad') return v === 'yes' ? 'Dari iklan' : 'Bukan iklan';
+    if (k.startsWith('a_') && v !== '__null__') { const q = S.qs.find((x) => 'a_' + x.key === k); const o = q?.options.find((x) => x.value === v); return o ? o.label : v; }
     if (v === '__null__') return '(kosong)';
     if (k === 'regionSel') return v.split('\u0001').map((x) => (x === '__null__' ? '?' : x)).join(' / ');
     return v;
@@ -250,15 +259,48 @@
     fillSelect('f-os', fa.os || []); fillSelect('f-browser', fa.browser || []); fillSelect('f-src', fa.src || []);
     fillSelect('f-entry_route', fa.entry_route || []); fillSelect('f-language', fa.language || []);
     fillSelect('f-region', (fa.region || []).map((r) => ({ value: `${r.country}\u0001${r.region ?? '__null__'}`, label: `${r.country} / ${r.region ?? '(kosong)'}` })));
-    fillSelect('f-q1', op.q1 || []); fillSelect('f-q2', op.q2 || []); fillSelect('f-q5', op.q5 || []); fillSelect('f-q4_has', op.q4 || []);
-    for (const id of ['f-device_type', 'f-os', 'f-browser', 'f-src', 'f-entry_route', 'f-language', 'f-q2', 'f-q5']) addNullOpt(id);
+    renderDynFilters();
+    fillSelect('f-version', S.versions.map((v) => ({ value: String(v.version), label: `v${v.version}${v.status === 'live' ? ' (aktif)' : ''}` })));
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) fillSelect('f-' + k, fa[k] || []);
+    for (const id of ['f-device_type', 'f-os', 'f-browser', 'f-src', 'f-entry_route', 'f-language']) addNullOpt(id);
     writeFilters();
   }
+  // Definisi survei (semua versi) → daftar pertanyaan gabungan untuk filter, grafik, tabel, detail.
+  const shortText = (t, n = 34) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+  function buildQuestions(versions) {
+    const live = versions.find((v) => v.status === 'live') || versions[versions.length - 1];
+    const map = new Map(), order = [];
+    const add = (q) => {
+      const cur = map.get(q.key);
+      const opts = (q.options || []).map((o) => ({ value: o.value, label: o.label || o.value }));
+      if (!cur) { map.set(q.key, { key: q.key, type: q.type, text: q.text, required: !!q.required, options: opts, optionalBadge: !!q.optionalBadge }); order.push(q.key); }
+      else { cur.text = q.text; cur.type = q.type; for (const o of opts) if (!cur.options.some((x) => x.value === o.value)) cur.options.push(o); }
+    };
+    for (const v of versions) for (const q of v.definition?.questions || []) if (v !== live) add(q);
+    for (const q of live?.definition?.questions || []) add(q);
+    const liveKeys = (live?.definition?.questions || []).map((q) => q.key);
+    const keys = [...liveKeys, ...order.filter((k) => !liveKeys.includes(k))];
+    return keys.map((k, i) => ({ ...map.get(k), n: i + 1, label: `Q${i + 1}`, short: `Q${i + 1} · ${shortText(map.get(k).text)}`, inLive: liveKeys.includes(k) }));
+  }
   async function loadOptions() {
-    const { data } = await sb.from('survey_options').select('question,option,sort_order').order('sort_order');
-    const o = { q1: [], q2: [], q4: [], q5: [] };
-    for (const r of data || []) o[r.question]?.push(r.option);
-    S.options = o;
+    const { data, error } = await sb.from('survey_versions').select('version,definition,status,note,created_by,created_at,published_at').order('version');
+    S.versions = error ? [] : (data || []);
+    S.live = (S.versions.find((v) => v.status === 'live') || {}).version || 1;
+    S.qs = buildQuestions(S.versions.filter((v) => v.status !== 'draft'));
+    for (let i = FILTER_KEYS.length - 1; i >= 0; i--) if (FILTER_KEYS[i].startsWith('a_')) FILTER_KEYS.splice(i, 1);
+    for (const q of S.qs) if (q.type !== 'text') { FILTER_KEYS.push('a_' + q.key); FIELD_NAME['a_' + q.key] = q.label; }
+    S.options = {};
+  }
+  function renderDynFilters() {
+    const choice = S.qs.filter((q) => q.type !== 'text');
+    const mk = (q) => `<div class="f"><label for="f-a_${esc(q.key)}" title="${esc(q.text)}">${esc(q.short)}</label><select id="f-a_${esc(q.key)}"><option value="">Semua</option></select></div>`;
+    const host = $('dyn-filters'), extra = $('dyn-filters-extra');
+    if (host) host.innerHTML = choice.slice(0, 2).map(mk).join('');
+    if (extra) extra.innerHTML = choice.slice(2).map(mk).join('');
+    for (const q of choice) {
+      fillSelect('f-a_' + q.key, q.options.map((o) => ({ value: o.value, label: o.label })));
+      if (!q.required) addNullOpt('f-a_' + q.key);
+    }
   }
 
   function onFilterChange() {
@@ -297,7 +339,7 @@
     return data;
   }
   // Sesi: hanya filter yang berlaku pada sesi (periode + perangkat/sumber/wilayah/bahasa); filter jawaban tidak berlaku.
-  const SESSION_FILTER_KEYS = ['from', 'to', 'device_type', 'os', 'browser', 'src', 'entry_route', 'country', 'region', 'language'];
+  const SESSION_FILTER_KEYS = ['from', 'to', 'device_type', 'os', 'browser', 'src', 'entry_route', 'country', 'region', 'language', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
   function sessionFilters(withStatus) {
     const all = serverFilters(), f = {};
     for (const k of SESSION_FILTER_KEYS) if (all[k]) f[k] = all[k];
@@ -306,7 +348,7 @@
   }
   function ignoredForSessions() {
     const f = serverFilters();
-    return ['q1', 'q2', 'q5', 'q4_has', 'flag', 'search', 'dur_min', 'dur_max', 'include_test', 'include_deleted'].filter((k) => f[k]);
+    return ['answers', 'version', 'ad', 'flag', 'search', 'dur_min', 'dur_max', 'include_test', 'include_deleted'].filter((k) => f[k]);
   }
   async function loadSessStats() {
     const my = ++S.sseq;
@@ -344,7 +386,7 @@
       if (S.tab === 'sistem') window.Views.renderSistem();
       void prevTotal;
     } catch (e) {
-      dot.className = 'live err';
+      dot.className = 'live err'; if (window.__DBG) console.error(e.stack);
       const m = String(e?.message || e);
       if (/jwt|expired|not authorized|401|403/i.test(m)) { setBanner('Sesi berakhir atau akses ditolak. Muat ulang halaman / masuk lagi.', true); }
       else setBanner('Gagal memuat data: ' + m + ' — mencoba lagi pada penyegaran berikutnya.', true);
@@ -368,6 +410,7 @@
     syncUrl();
     if (t === 'respons' && S.listDirty) refresh({ quiet: true }); else if (t === 'respons') window.Views.renderRespons();
     if (t === 'sesi') { if (S.slistDirty) refresh({ quiet: true }); else window.Views.renderSesi(); }
+    if (t === 'survei') window.Editor.render();
     if (t === 'sistem') window.Views.renderSistem();
   }
 
@@ -378,7 +421,7 @@
     S.size = Number(LS.get('ra_size', '50')) || 50;
     readUrl(); populateFilters(); renderChips();
     S.ready = true; show('app');
-    setTab(S.tab); window.Views.init();
+    setTab(S.tab); window.Views.init(); window.Editor.init();
     $('auto-refresh').value = LS.get('ra_auto', '60'); setAuto($('auto-refresh').value);
     await refresh();
   }
@@ -402,7 +445,7 @@
   }
 
   // ───────────────────────── ekspor global untuk Views ─────────────────────────
-  window.App = { S, sb, $, LABEL, FLAG_NAME, FIELD_NAME, toast, confirmDlg, hydrate, refresh, setTab, setFilter, applyClickFilter, onFilterChange, exportCsv, authFetch, ignoredForSessions, activeFilters, filterLabel, serverFilters, setBanner, LS, signOut };
+  window.App = { S, sb, shortText, buildQuestions, loadOptions, populateFilters, $, LABEL, FLAG_NAME, FIELD_NAME, toast, confirmDlg, hydrate, refresh, setTab, setFilter, applyClickFilter, onFilterChange, exportCsv, authFetch, ignoredForSessions, activeFilters, filterLabel, serverFilters, setBanner, LS, signOut };
 
   // ───────────────────────── pemasangan event ─────────────────────────
   function wire() {

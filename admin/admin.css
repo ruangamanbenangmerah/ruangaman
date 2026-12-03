@@ -193,3 +193,15 @@ table.mini { width: 100%; border-collapse: collapse; font-size: .84rem; } table.
 .print-head { display: none; margin-bottom: 10px; } .print-head h1 { font-size: 1.3rem; } .print-head p { margin: 2px 0; color: var(--muted); }
 
 .menu-pop .menu-link { display: block; padding: 8px 14px; color: var(--ink); text-decoration: none; font-size: .9rem; } .menu-pop .menu-link:hover { background: var(--purple-l); }
+.dyn { display: contents; }
+.filterbar .f > label { display: block; max-width: 128px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-extra .f > label { max-width: 190px; }
+h2.sec { margin: 22px 0 8px; font-size: 1.05rem; }
+.ed-q { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+.ed-q legend { font-weight: 700; padding: 0 6px; }
+.ed-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 8px 0; }
+.ed-f { display: flex; flex-direction: column; gap: 3px; font-size: .82rem; min-width: 140px; }
+.ed-f.wide { width: 100%; margin: 8px 0; } .ed-f input, .ed-f textarea, .ed-f select { width: 100%; font: inherit; }
+.ed-chk { display: flex; align-items: center; gap: 6px; font-size: .88rem; }
+.ed-json { max-height: 320px; overflow: auto; background: var(--soft); padding: 10px; border-radius: 8px; font-size: .78rem; }
+.ed-prev .ans { margin: 10px 0; }

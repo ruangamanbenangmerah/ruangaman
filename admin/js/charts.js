@@ -95,14 +95,14 @@
   }
 
   /** Daftar batang horizontal dengan persen. items: [{k, n}]. clickKey → baris bisa diklik untuk memfilter. */
-  function hbars(items, { total, color, clickKey, max = 12, empty = 'Belum ada data.' } = {}) {
+  function hbars(items, { total, color, clickKey, max = 12, empty = 'Belum ada data.', rawValue } = {}) {
     if (!items.length) return `<p class="empty">${esc(empty)}</p>`;
     const tot = total ?? items.reduce((a, b) => a + b.n, 0);
     const top = Math.max(...items.map((i) => i.n), 1);
     const shown = items.slice(0, max), rest = items.slice(max);
     const rows = shown.concat(rest.length ? [{ k: `Lainnya (${rest.length})`, n: rest.reduce((a, b) => a + b.n, 0), other: true }] : []);
     return `<div class="hbars">${rows.map((it) => {
-      const click = clickKey && !it.other ? ` class="hb clickable" role="button" tabindex="0" data-filter="${esc(clickKey)}" data-value="${esc(it.k)}" title="Klik untuk memfilter"` : ' class="hb"';
+      const click = clickKey && !it.other ? ` class="hb clickable" role="button" tabindex="0" data-filter="${esc(clickKey)}" data-value="${esc(rawValue ? (rawValue(it) ?? it.k) : it.k)}" title="Klik untuk memfilter"` : ' class="hb"';
       return `<div${click}><span class="k" title="${esc(it.k)}">${esc(it.k)}</span><span class="n"><b>${int(it.n)}</b> · ${pct(it.n, tot)}</span><span class="track"><span class="fill" data-w="${((it.n / top) * 100).toFixed(1)}"${color ? ` data-bg="${color}"` : ''}></span></span></div>`;
     }).join('')}</div>`;
   }
