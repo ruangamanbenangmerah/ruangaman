@@ -2,6 +2,8 @@
 // Jaminan: balas 200 HANYA setelah data ter-commit di Postgres (atau 202 bila terjamin di jalur darurat).
 import { getDb as defaultGetDb, logError } from './_lib/db.js';
 import { deadLetter as defaultDeadLetter } from './_lib/deadletter.js';
+import { syncPending } from './_lib/sync.js';
+import { waitUntil } from '@vercel/functions';
 import { parseUA } from './_lib/ua.js';
 import { bool, clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
 
@@ -108,7 +110,9 @@ export function createHandler(deps = {}) {
   const deadLetter = deps.deadLetter || defaultDeadLetter;
   const now = deps.now || (() => new Date());
   const sleep = deps.sleep || defaultSleep;
-  const afterInsert = deps.afterInsert || (async () => {});
+  // Setelah tersimpan: sinkron ke Sheets di BELAKANG layar (responden tidak menunggu). Punya retry & penyapu sendiri.
+  const afterInsert = deps.afterInsert || ((_row, db) => syncPending({ db, env, minGapSeconds: 0 }));
+  const schedule = deps.schedule || ((p) => { try { waitUntil(p); } catch { /* di luar Vercel: lepas saja */ } });
 
   return async function handler(req, res) {
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { ok: false, error: 'method' }); }
@@ -137,7 +141,10 @@ export function createHandler(deps = {}) {
           // ON CONFLICT DO NOTHING → kirim ulang dengan id sama aman (idempoten)
           const { error: insErr } = await db.from('submissions').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
           if (!insErr) {
-            try { await afterInsert(row); } catch { /* sinkron Sheets punya retry sendiri */ }
+            try {
+              const p = afterInsert(row, db);
+              if (p && typeof p.then === 'function') schedule(p.catch(() => {}));
+            } catch { /* sinkron Sheets punya retry sendiri */ }
             return send(res, 200, { ok: true });
           }
           lastErr = insErr;

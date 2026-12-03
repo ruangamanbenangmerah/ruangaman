@@ -210,6 +210,8 @@ jenis perangkat, OS & versi, browser & versi, ukuran layar/viewport, DPR, bahasa
 
 | 4 | 🟡 | Project Vercel **`ruangaman`** (`prj_RPGKG0lHbgMAsv1nId6j53AHwnQ2`) terhubung ke GitHub, production = `main`, deploy otomatis tiap push. `SUPABASE_URL` sudah diset. **Menunggu Anda:** tempel `SUPABASE_SECRET_KEY` di Vercel (lihat langkah di akhir pesan). `HASH_SECRET` diturunkan otomatis dari kunci itu, `TEST_KEY` tidak dipakai. |
 
+| 5 | 🟡 | Kode selesai & teruji: `api/sync-sheets.js`, `api/admin-sheets.js` (status/rekonsiliasi, sinkron sekarang, impor dead-letter), `api/admin-export.js` (CSV), `apps-script/Code.gs` (kode asli dijalankan di sandbox tiruan: token, idempoten, sel teks anti-rumus, perbesar grid otomatis). Migrasi 0003 (lease sinkron). Spreadsheet dibuat: `1EUv8a_vgQijVDfAMQunc7pGJGqQgER6JVjWkBV429LI`. **Menunggu Anda:** deploy Apps Script + isi `SHEETS_WEBHOOK_URL`/`SHEETS_TOKEN` di Vercel. Domain `ruangaman-web.vercel.app` sudah dipasang. |
+
 **Catatan desain Fase 2:** teks pilihan jawaban disimpan di tabel `survey_options`. Jika klien mengubah teks pilihan di front-end, kiriman **tetap tersimpan** dan diberi `flag_reason = unknown_option:qN` — data tidak pernah ditolak karena revisi teks. Admin tinggal menambah opsi baru di `survey_options`.
 
 ## 14. Struktur repo target
