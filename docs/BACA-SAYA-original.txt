@@ -1,0 +1,30 @@
+RUANG AMAN · BENANG MERAH — paket deploy
+=========================================
+
+Isi folder
+- index.html            halaman utama (satu file untuk semua halaman)
+- assets/js/            data.js (konten & gambar), app.js (mesin halaman), pages.js (logika tiap halaman)
+- assets/img/           ilustrasi KV, logo UNFPA, logo KemenPPPA, foto hadiah
+
+Cara deploy
+1. Upload SELURUH isi folder ini (index.html + folder assets) ke root domain
+   (misalnya public_html/ di cPanel), dengan struktur folder tetap sama.
+2. Buka domainnya. Tidak perlu database, PHP, atau build apa pun — ini situs statis.
+3. Pastikan HTTPS aktif (SSL) di hosting.
+
+Alamat halaman
+Navigasi memakai tanda # sehingga tidak perlu pengaturan server:
+  /#beranda  /#pahami-kekerasan  /#cek-refleksi  /#cara-menolong
+  /#layanan-aduan  /#survei  /#hapus-jejak  /#kebijakan-privasi  /#disclaimer
+Untuk QR per KV:
+  KV "Ada jalannya"            → /#beranda
+  KV "Ambil peranmu"           → /#peran-bystander
+  KV "Ceritakan dengan caramu" → /#peran-disabilitas
+  KV "Yakin itu sayang?"       → /#pelaku
+
+Yang perlu disesuaikan sebelum live
+- Di index.html, ganti og:image menjadi alamat lengkap, contoh:
+  https://namadomain.id/assets/img/kv4-ada-jalannya.jpg
+- Formulir survei belum tersambung ke penyimpanan data. Jawaban perlu dikirim
+  ke backend/form service pilihan tim (mis. Google Forms, Typeform, atau API sendiri).
+- Font dimuat dari Google Fonts (Poppins & Roboto).
