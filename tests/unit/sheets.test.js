@@ -202,7 +202,14 @@ test('otorisasi: token palsu, non-admin, tanpa MFA, viewer vs admin, require_mfa
 // ─────────────────────────── ekspor CSV ───────────────────────────
 test('ekspor CSV: wajib admin, tanpa hash/UA, 1.500 baris (paging), filter tanggal WIB, tes/terhapus dikecualikan, tercatat di audit', async () => {
   const users = {};
-  const db = makeDb({ admin_users: ADMINS, app_config: CFG_MFA }, { users });
+  // tiruan sederhana admin_list_core (semantik filter sebenarnya diuji di SQL): urut created_at, id, halaman offset/limit
+  const core = ({ p_f, p_limit, p_offset }) => {
+    const rows = db.tables.submissions
+      .filter((s) => (p_f.include_deleted || !s.deleted_at) && (p_f.include_test || !s.is_test) && (!p_f.from || s.created_at >= p_f.from) && (!p_f.to || s.created_at < p_f.to) && (!p_f.device_type || s.device_type === p_f.device_type))
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1));
+    return { total: rows.length, rows: rows.slice(p_offset, p_offset + p_limit) };
+  };
+  const db = makeDb({ admin_users: ADMINS, app_config: CFG_MFA }, { users, rpc: { admin_list_core: (a) => core(a) } });
   for (let i = 1; i <= 1500; i++) db.tables.submissions.push(subRow(i));
   db.tables.submissions.push(subRow(1501, { is_test: true }), subRow(1502, { deleted_at: '2026-12-03T05:00:00Z' }), subRow(1503, { q3: '=SUM(A1)' }));
   const h = exportHandler({ getDb: () => db, now: () => new Date('2026-12-03T10:05:00Z') });
@@ -218,6 +225,11 @@ test('ekspor CSV: wajib admin, tanpa hash/UA, 1.500 baris (paging), filter tangg
   assert.deepEqual(db.tables.audit_log.map((a) => [a.actor_email, a.action, a.meta.rows]), [['view@x.id', 'export_csv', 1501]]);
   // filter WIB: 2026-12-03 00:00 UTC = 07:00 WIB tgl 3 → from=2026-12-04 (WIB) tidak ada baris
   const none = mkRes(); await h(mkReq('GET', auth, { query: { from: '2026-12-04' } }), none); assert.equal(none.headers['X-Row-Count'], '0');
+  // filter JSON (f): kunci asing dibuang, JSON rusak → 400, filter tercatat di audit
+  const bad = mkRes(); await h(mkReq('GET', auth, { query: { f: '{oops' } }), bad); assert.equal(bad.code, 400);
+  const fj = mkRes(); await h(mkReq('GET', auth, { query: { f: JSON.stringify({ include_test: true, evil: 'x', ';drop': 1 }) } }), fj); assert.equal(fj.headers['X-Row-Count'], '1502');
+  const lastRpc = db.calls.rpc.filter((c) => c[0] === 'admin_list_core').pop();
+  assert.deepEqual(Object.keys(lastRpc[1].p_f), ['include_test']);
   const incl = mkRes(); await h(mkReq('GET', auth, { query: { include_test: '1', include_deleted: '1' } }), incl); assert.equal(incl.headers['X-Row-Count'], '1503');
 });
 

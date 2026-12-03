@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Dasbor Admin · Ruang Aman Benang Merah</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23750054'/%3E%3Cpath d='M9 22V10h6a4 4 0 0 1 0 8h-2' fill='none' stroke='%23FFAF42' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<a class="skip" href="#main">Lewati ke konten</a>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="tooltip" class="tooltip" role="presentation" hidden></div>
+
+<!-- ───────── layar: memuat ───────── -->
+<section id="scr-loading" class="screen center" aria-live="polite"><div class="spinner" aria-hidden="true"></div><p>Memuat…</p></section>
+
+<!-- ───────── layar: masuk ───────── -->
+<section id="scr-login" class="screen center" hidden>
+  <div class="card auth">
+    <div class="brand"><span class="logo" aria-hidden="true">RA</span><div><strong>Ruang Aman · Benang Merah</strong><small>Dasbor admin survei</small></div></div>
+    <h1>Masuk</h1>
+    <form id="form-login" autocomplete="on" novalidate>
+      <label for="login-email">Email</label>
+      <input id="login-email" name="username" type="email" autocomplete="username" inputmode="email" required autofocus>
+      <label for="login-pass">Kata sandi</label>
+      <div class="pw"><input id="login-pass" name="password" type="password" autocomplete="current-password" required><button type="button" class="ghost sm" data-toggle-pw="login-pass" aria-label="Tampilkan kata sandi">Tampilkan</button></div>
+      <p class="err" id="login-err" role="alert" hidden></p>
+      <button class="primary wide" type="submit" id="login-btn">Masuk</button>
+      <button class="link" type="button" id="btn-forgot">Lupa kata sandi?</button>
+    </form>
+    <p class="hint">Gunakan pengelola kata sandi (mis. Google Password Manager) agar kata sandi tersimpan aman.</p>
+  </div>
+</section>
+
+<!-- ───────── layar: lupa kata sandi ───────── -->
+<section id="scr-forgot" class="screen center" hidden>
+  <div class="card auth">
+    <h1>Atur ulang kata sandi</h1>
+    <form id="form-forgot" novalidate>
+      <label for="forgot-email">Email admin</label>
+      <input id="forgot-email" type="email" autocomplete="username" required>
+      <p class="err" id="forgot-err" role="alert" hidden></p>
+      <p class="ok" id="forgot-ok" role="status" hidden>Jika email terdaftar, tautan pengaturan ulang sudah dikirim. Periksa kotak masuk (dan spam).</p>
+      <button class="primary wide" type="submit">Kirim tautan</button>
+      <button class="link" type="button" data-go="login">← Kembali masuk</button>
+    </form>
+  </div>
+</section>
+
+<!-- ───────── layar: buat / ganti kata sandi ───────── -->
+<section id="scr-setpw" class="screen center" hidden>
+  <div class="card auth">
+    <h1 id="setpw-title">Buat kata sandi baru</h1>
+    <p id="setpw-lead" class="lead">Pilih kata sandi yang kuat. Chrome/Google Password Manager akan menawarkan kata sandi acak yang kuat — pilih “Gunakan kata sandi yang disarankan” agar tersimpan otomatis.</p>
+    <form id="form-setpw" autocomplete="on" novalidate>
+      <input id="setpw-user" name="username" type="email" autocomplete="username" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>
+      <label for="setpw-new">Kata sandi baru</label>
+      <div class="pw"><input id="setpw-new" name="new-password" type="password" autocomplete="new-password" minlength="12" required><button type="button" class="ghost sm" data-toggle-pw="setpw-new" aria-label="Tampilkan kata sandi">Tampilkan</button></div>
+      <div class="row gap"><button type="button" class="ghost" id="btn-genpw">Buat kata sandi acak</button><button type="button" class="ghost" id="btn-copypw">Salin</button></div>
+      <ul class="rules" id="pw-rules" aria-live="polite"></ul>
+      <p class="err" id="setpw-err" role="alert" hidden></p>
+      <button class="primary wide" type="submit" id="setpw-btn">Simpan kata sandi</button>
+      <button class="link" type="button" id="setpw-cancel" hidden>Batal</button>
+    </form>
+  </div>
+</section>
+
+<!-- ───────── layar: MFA ───────── -->
+<section id="scr-mfa" class="screen center" hidden>
+  <div class="card auth">
+    <h1 id="mfa-title">Verifikasi dua langkah</h1>
+    <div id="mfa-enroll" hidden>
+      <p class="lead">Pindai kode QR dengan aplikasi autentikator (Google Authenticator, Authy, 1Password, dll.), lalu masukkan 6 digit kodenya.</p>
+      <div class="qr"><img id="mfa-qr" alt="Kode QR untuk aplikasi autentikator" width="180" height="180"></div>
+      <p class="hint">Tidak bisa memindai? Masukkan kunci ini secara manual: <code id="mfa-secret"></code></p>
+    </div>
+    <p id="mfa-lead" class="lead" hidden>Masukkan 6 digit kode dari aplikasi autentikator Anda.</p>
+    <form id="form-mfa" novalidate>
+      <label for="mfa-code">Kode 6 digit</label>
+      <input id="mfa-code" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <p class="err" id="mfa-err" role="alert" hidden></p>
+      <button class="primary wide" type="submit" id="mfa-btn">Verifikasi</button>
+      <button class="link" type="button" data-go="logout">Keluar</button>
+    </form>
+  </div>
+</section>
+
+<!-- ───────── layar: tidak berwenang ───────── -->
+<section id="scr-denied" class="screen center" hidden>
+  <div class="card auth">
+    <h1>Akun belum punya akses</h1>
+    <p class="lead">Akun <strong id="denied-email"></strong> berhasil masuk, tetapi belum didaftarkan sebagai admin/penampil. Hubungi pengelola sistem.</p>
+    <button class="primary wide" data-go="logout">Keluar</button>
+  </div>
+</section>
+
+<!-- ───────── dasbor ───────── -->
+<div id="scr-app" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">RA</span><div><strong>Ruang Aman · Benang Merah</strong><small>Dasbor admin survei</small></div></div>
+    <nav class="tabs" role="tablist" aria-label="Bagian dasbor">
+      <button role="tab" id="tab-ringkasan" aria-controls="panel-ringkasan" aria-selected="true" data-tab="ringkasan">Ringkasan</button>
+      <button role="tab" id="tab-respons" aria-controls="panel-respons" aria-selected="false" tabindex="-1" data-tab="respons">Respons</button>
+      <button role="tab" id="tab-analitik" aria-controls="panel-analitik" aria-selected="false" tabindex="-1" data-tab="analitik">Analitik</button>
+      <button role="tab" id="tab-sistem" aria-controls="panel-sistem" aria-selected="false" tabindex="-1" data-tab="sistem">Sistem</button>
+    </nav>
+    <div class="top-actions">
+      <span id="live-dot" class="live" title="Status pembaruan" aria-hidden="true"></span>
+      <span id="updated" class="muted small" aria-live="off">—</span>
+      <label class="sr-only" for="auto-refresh">Segarkan otomatis</label>
+      <select id="auto-refresh" class="sm" title="Segarkan otomatis">
+        <option value="0">Otomatis: mati</option><option value="30">Tiap 30 dtk</option><option value="60">Tiap 1 mnt</option><option value="300">Tiap 5 mnt</option>
+      </select>
+      <button class="ghost sm" id="btn-refresh" title="Segarkan sekarang (R)">↻ Segarkan</button>
+      <div class="menu">
+        <button class="ghost sm" id="btn-user" aria-haspopup="true" aria-expanded="false"><span id="user-email">—</span> <span class="badge" id="user-role">—</span></button>
+        <div class="menu-pop" id="menu-user" hidden>
+          <button id="btn-chpw">Ganti kata sandi</button>
+          <button id="btn-signout">Keluar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="filterbar" id="filterbar" role="search" aria-label="Filter data">
+    <div class="f">
+      <label for="f-preset">Periode</label>
+      <select id="f-preset">
+        <option value="today">Hari ini</option><option value="yesterday">Kemarin</option><option value="7d">7 hari terakhir</option>
+        <option value="30d">30 hari terakhir</option><option value="month">Bulan ini</option><option value="lastmonth">Bulan lalu</option>
+        <option value="all">Semua waktu</option><option value="custom">Kustom…</option>
+      </select>
+    </div>
+    <div class="f custom" id="f-custom" hidden>
+      <label for="f-from">Dari</label><input id="f-from" type="date">
+      <label for="f-to">Sampai</label><input id="f-to" type="date">
+    </div>
+    <div class="f"><label for="f-q1">Q1 · Ada layanan?</label><select id="f-q1"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-q5">Q5 · Pernah pakai?</label><select id="f-q5"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-device_type">Perangkat</label><select id="f-device_type"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-os">Sistem operasi</label><select id="f-os"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-browser">Browser</label><select id="f-browser"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-src">Sumber (?src)</label><select id="f-src"><option value="">Semua</option></select></div>
+    <div class="f"><label for="f-flag">Status data</label>
+      <select id="f-flag"><option value="">Semua</option><option value="clean">Bersih</option><option value="flagged">Ditandai</option><option value="dup">Diduga duplikat</option><option value="unsynced">Belum ke Sheets</option></select></div>
+    <div class="f grow"><label for="f-search">Cari di jawaban Q3</label><input id="f-search" type="search" placeholder="kata kunci…" autocomplete="off"></div>
+    <div class="f"><label>&nbsp;</label><button class="ghost" id="btn-more" aria-expanded="false" aria-controls="f-extra">Filter lainnya ▾</button></div>
+    <div class="f"><label>&nbsp;</label><button class="link" id="btn-reset">Reset</button></div>
+    <div class="f-extra" id="f-extra" hidden>
+      <div class="f"><label for="f-q2">Q2 · Kemudahan</label><select id="f-q2"><option value="">Semua</option></select></div>
+      <div class="f"><label for="f-q4_has">Q4 · Mengetahui layanan</label><select id="f-q4_has"><option value="">Semua</option></select></div>
+      <div class="f"><label for="f-entry_route">Halaman masuk</label><select id="f-entry_route"><option value="">Semua</option></select></div>
+      <div class="f"><label for="f-region">Wilayah</label><select id="f-region"><option value="">Semua</option></select></div>
+      <div class="f"><label for="f-language">Bahasa</label><select id="f-language"><option value="">Semua</option></select></div>
+      <div class="f"><label for="f-dur_min">Durasi min (dtk)</label><input id="f-dur_min" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div class="f"><label for="f-dur_max">Durasi maks (dtk)</label><input id="f-dur_max" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div class="f chk"><label><input id="f-include_test" type="checkbox"> Sertakan data uji</label></div>
+      <div class="f chk"><label><input id="f-include_deleted" type="checkbox"> Sertakan yang dihapus</label></div>
+    </div>
+    <div class="chips" id="chips" aria-label="Filter aktif"></div>
+  </div>
+
+  <main id="main" tabindex="-1">
+    <div id="banner" class="banner" role="alert" hidden></div>
+
+    <section id="panel-ringkasan" role="tabpanel" aria-labelledby="tab-ringkasan"></section>
+    <section id="panel-respons" role="tabpanel" aria-labelledby="tab-respons" hidden></section>
+    <section id="panel-analitik" role="tabpanel" aria-labelledby="tab-analitik" hidden></section>
+    <section id="panel-sistem" role="tabpanel" aria-labelledby="tab-sistem" hidden></section>
+  </main>
+
+  <aside id="drawer" class="drawer" aria-label="Detail respons" aria-hidden="true" hidden>
+    <div class="drawer-head"><h2 id="drawer-title">Detail respons</h2><button class="ghost sm" id="drawer-close" aria-label="Tutup detail">✕ Tutup</button></div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+</div>
+
+<dialog id="dlg" class="dlg"><form method="dialog"><h2 id="dlg-title"></h2><p id="dlg-msg"></p><div class="row gap end"><button value="cancel" class="ghost">Batal</button><button value="ok" class="primary" id="dlg-ok">Lanjut</button></div></form></dialog>
+
+<div class="desk-only" id="desk-only"><div class="card"><h1>Gunakan laptop atau komputer</h1><p>Dasbor ini dirancang untuk layar lebar (minimal 1100 px). Buka dari laptop/komputer.</p></div></div>
+
+<script src="/admin/vendor/supabase.js"></script>
+<script src="/admin/config.js"></script>
+<script src="/admin/js/util.js"></script>
+<script src="/admin/js/charts.js"></script>
+<script src="/admin/js/app.js"></script>
+<script src="/admin/js/views.js"></script>
+</body>
+</html>

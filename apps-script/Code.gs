@@ -12,6 +12,10 @@
  *  dead_letter  {payload:{...}, received_at}    tab "dead_letter" (jalur darurat bila Supabase tidak terjangkau)
  *  ids          {}                              daftar id di tab submissions (untuk rekonsiliasi)
  *  dead_letters {}                              isi tab dead_letter (untuk diimpor kembali ke database)
+ *
+ * Penguras otomatis (backlog): jalankan installTrigger() SEKALI. Setiap 10 menit drainBacklog() memanggil
+ * https://<domain>/api/sync-sheets (alamat di Script Property SYNC_URL) sehingga antrean yang tertahan
+ * (mis. Sheets sempat error) dikirim ulang sendiri tanpa menunggu ada responden baru.
  */
 
 var SHEET_SUBMISSIONS = 'submissions';
@@ -51,6 +55,28 @@ function setup() {
   sheet_(SHEET_SUBMISSIONS);
   var d = sheet_(SHEET_DEAD);
   if (d.getLastRow() === 0) { d.getRange(1, 1, 1, DEAD_HEADERS.length).setValues([DEAD_HEADERS]); d.setFrozenRows(1); }
+}
+
+/** Jalankan SEKALI dari editor: set SYNC_URL di Script Properties dulu (mis. https://ruangaman-web.vercel.app/api/sync-sheets). */
+function installTrigger() {
+  removeTriggers_();
+  ScriptApp.newTrigger('drainBacklog').timeBased().everyMinutes(10).create();
+}
+
+function removeTriggers_() {
+  var all = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].getHandlerFunction() === 'drainBacklog') ScriptApp.deleteTrigger(all[i]);
+  }
+}
+
+/** Dipanggil pemicu waktu. Tidak membawa data; server membatasi 1 proses / 30 dtk, jadi aman dipanggil sering. */
+function drainBacklog() {
+  var url = PropertiesService.getScriptProperties().getProperty('SYNC_URL');
+  if (!url) return;
+  try {
+    UrlFetchApp.fetch(url, { method: 'post', muteHttpExceptions: true, followRedirects: true });
+  } catch (e) { /* jaringan putus: dicoba lagi 10 menit kemudian */ }
 }
 
 // ───────────────────────── mode ─────────────────────────
