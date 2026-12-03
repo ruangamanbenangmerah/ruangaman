@@ -244,7 +244,8 @@ begin
     'net_type',    (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'n', n) order by n desc, k), '[]'::jsonb) from (select coalesce(net_type, '(tidak diketahui)') as k, count(*) as n from s group by 1) x),
     'flags',       (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'n', n) order by n desc, k), '[]'::jsonb) from (select f2 as k, count(*) as n from s, unnest(string_to_array(s.flag_reason, ';')) as f2 where s.flag_reason is not null group by 1) x),
 
-    'versions', (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'n', n) order by k), '[]'::jsonb) from (select survey_version as k, count(*) as n from s group by 1) x),
+    'versions', (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'n', n) order by k), '[]'::jsonb) from (select survey_version as k, count(*) as n from s group by 1) x)
+  ) || jsonb_build_object(
     'questions', (select coalesce(jsonb_object_agg(d.k, jsonb_build_object(
         'type', d.t,
         'asked', (select count(*) from s join public.survey_versions sv on sv.version = s.survey_version where sv.definition->'questions' @> jsonb_build_array(jsonb_build_object('key', d.k))),
