@@ -53,6 +53,16 @@ export function dayHash(secret, value, now = new Date()) {
   return createHmac('sha256', salt).update(String(value)).digest('hex').slice(0, 32);
 }
 
+/**
+ * Rahasia untuk hash IP/UA. Memakai HASH_SECRET bila ada; jika tidak, diturunkan dari
+ * SUPABASE_SECRET_KEY dengan label khusus (sehingga cukup satu rahasia di Vercel).
+ */
+export function hashSecret(env = process.env) {
+  if (env.HASH_SECRET) return env.HASH_SECRET;
+  if (env.SUPABASE_SECRET_KEY) return createHmac('sha256', env.SUPABASE_SECRET_KEY).update('ruangaman:ip-hash:v1').digest('hex');
+  return '';
+}
+
 export function sameOrigin(req, allowedExtra = '') {
   const origin = req.headers?.origin;
   // Bukan batas keamanan, hanya gesekan terhadap spam lintas-situs. Jangan sampai menolak responden asli:

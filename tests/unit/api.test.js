@@ -5,7 +5,7 @@ import { createHandler as submitHandler, normalize } from '../../api/submit.js';
 import { createHandler as stepsHandler, normalizeEvents } from '../../api/steps.js';
 import { createHandler as healthHandler } from '../../api/health.js';
 import { parseUA } from '../../api/_lib/ua.js';
-import { dayHash, clean, sameOrigin } from '../../api/_lib/util.js';
+import { dayHash, clean, sameOrigin, hashSecret } from '../../api/_lib/util.js';
 
 const ID = '3f2b8c1e-5a47-4d0b-9c1e-0a1b2c3d4e5f';
 const ENV = { HASH_SECRET: 'rahasia-uji', TEST_KEY: 'kunci-uji' };
@@ -169,6 +169,9 @@ test('hash harian: stabil dalam sehari, berbeda antarhari, null tanpa rahasia', 
   assert.equal(dayHash('s', '1.2.3.4', d1), dayHash('s', '1.2.3.4', d1b));
   assert.notEqual(dayHash('s', '1.2.3.4', d1), dayHash('s', '1.2.3.4', d2));
   assert.notEqual(dayHash('s', '1.2.3.4', d1), dayHash('s', '1.2.3.5', d1));
+  assert.equal(hashSecret({ HASH_SECRET: 'x' }), 'x');
+  const derived = hashSecret({ SUPABASE_SECRET_KEY: 'kunci-supabase' });
+  assert.match(derived, /^[0-9a-f]{64}$/); assert.notEqual(derived, 'kunci-supabase'); assert.equal(hashSecret({}), '');
   assert.equal(dayHash('', '1.2.3.4', d1), null); assert.equal(clean('   ', 5), null);
   assert.equal(sameOrigin({ headers: { origin: 'https://a.test', host: 'a.test' } }), true);
   assert.equal(sameOrigin({ headers: { origin: 'null', host: 'a.test' } }), true, 'Origin: null tidak boleh menolak responden asli');

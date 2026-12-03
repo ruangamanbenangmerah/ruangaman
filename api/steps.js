@@ -1,6 +1,6 @@
 // POST /api/steps — corong/drop-off per langkah. TANPA isi jawaban. Selalu balas 204 (jangan ganggu pengguna).
 import { getDb as defaultGetDb, logError } from './_lib/db.js';
-import { clean, clientIp, dayHash, isUuid, num, parseBody, sameOrigin, send } from './_lib/util.js';
+import { clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send } from './_lib/util.js';
 
 const TYPES = new Set(['view', 'leave', 'submit_ok', 'submit_fail']);
 
@@ -29,7 +29,7 @@ export function createHandler(deps = {}) {
     if (!rows || !rows.length) return send(res, 204);
     try {
       const db = getDb();
-      const ipHash = dayHash(env.HASH_SECRET, clientIp(req), now());
+      const ipHash = dayHash(hashSecret(env), clientIp(req), now());
       if (ipHash) {
         const { data, error } = await db.rpc('rate_limit_hit', { p_key: 'steps:' + ipHash, p_window_seconds: 600, p_max: 300 });
         if (!error && data === false) return send(res, 204);

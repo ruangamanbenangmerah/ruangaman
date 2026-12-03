@@ -3,7 +3,7 @@
 import { getDb as defaultGetDb, logError } from './_lib/db.js';
 import { deadLetter as defaultDeadLetter } from './_lib/deadletter.js';
 import { parseUA } from './_lib/ua.js';
-import { bool, clean, clientIp, dayHash, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
+import { bool, clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
 
 const MAX_BODY = 32 * 1024;
 const RETRY_DELAYS = [0, 400, 1200];
@@ -89,8 +89,8 @@ export function normalize(body, req, env = process.env, now = new Date()) {
     duration_ms,
     step_ms: Object.keys(stepMs).length ? stepMs : null,
 
-    ip_hash: dayHash(env.HASH_SECRET, ip, now),
-    ua_hash: dayHash(env.HASH_SECRET, ua, now),
+    ip_hash: dayHash(hashSecret(env), ip, now),
+    ua_hash: dayHash(hashSecret(env), ua, now),
     flag_reason: flags.length ? flags.join(';') : null,
     is_test: !!(env.TEST_KEY && headers['x-test-key'] === env.TEST_KEY),
   };
