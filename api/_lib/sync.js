@@ -1,5 +1,6 @@
 // Sinkron outbox → Google Sheets. Idempoten di kedua sisi (Apps Script menolak id yang sudah ada).
-import { SHEET_COLUMNS, SHEET_SELECT, toSheetRow, postSheets } from './sheet.js';
+import { SHEET_SELECT, sheetColumns, toSheetRow, postSheets } from './sheet.js';
+import { allAnswerKeys } from './survey.js';
 
 /**
  * Kirim baris outbox yang belum terkirim ke Sheets (maks. 5×100 per pemanggilan).
@@ -26,7 +27,8 @@ export async function syncPending({ db, env, fetchImpl = fetch, now = () => new 
       const { data: rows, error: re } = await db.from('submissions').select(SHEET_SELECT).in('id', ids);
       if (re) { error = re.message; break; }
 
-      const res = await postSheets(env, { mode: 'append', columns: SHEET_COLUMNS, rows: (rows || []).map(toSheetRow) }, fetchImpl);
+      const columns = sheetColumns(await allAnswerKeys(db));
+      const res = await postSheets(env, { mode: 'append', columns, rows: (rows || []).map((r) => toSheetRow(r, columns)) }, fetchImpl);
       if (res.ok) {
         const t = now().toISOString();
         await db.from('sheet_outbox').update({ done_at: t, last_error: null }).in('submission_id', ids);

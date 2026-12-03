@@ -1,0 +1,133 @@
+{
+ "title": "Survei Singkat",
+ "questions": [
+  {
+   "key": "q1",
+   "type": "single",
+   "required": true,
+   "text": "Menurutmu, apakah ada layanan di sekitarmu untuk orang yang mengalami kekerasan berbasis gender?",
+   "options": [
+    {
+     "value": "Ada",
+     "label": "Ada"
+    },
+    {
+     "value": "Tidak ada",
+     "label": "Tidak ada"
+    },
+    {
+     "value": "Tidak tahu",
+     "label": "Tidak tahu"
+    }
+   ]
+  },
+  {
+   "key": "q2",
+   "type": "single",
+   "required": true,
+   "showIf": {
+    "q": "q1",
+    "eq": "Ada"
+   },
+   "text": "Seberapa mudah layanan tersebut kamu jangkau?",
+   "options": [
+    {
+     "value": "Sangat sulit",
+     "label": "Sangat sulit"
+    },
+    {
+     "value": "Sulit",
+     "label": "Sulit"
+    },
+    {
+     "value": "Biasa saja",
+     "label": "Biasa saja"
+    },
+    {
+     "value": "Mudah",
+     "label": "Mudah"
+    },
+    {
+     "value": "Sangat mudah",
+     "label": "Sangat mudah"
+    }
+   ]
+  },
+  {
+   "key": "q3",
+   "type": "text",
+   "required": false,
+   "maxLength": 2000,
+   "text": "Jika seseorang mengalami kekerasan, ke mana ia bisa mencari bantuan?",
+   "hint": "Tulis semua yang terpikir olehmu. Tidak ada jawaban benar atau salah.",
+   "note": "Setelah lanjut, jawaban ini tidak bisa diubah lagi.",
+   "placeholder": "Tulis jawabanmu di sini",
+   "inputLabel": "Jawabanmu"
+  },
+  {
+   "key": "q4",
+   "type": "multi",
+   "required": true,
+   "exclusive": [
+    "Tidak ada yang aku ketahui"
+   ],
+   "text": "Dari daftar berikut, layanan mana yang kamu ketahui?",
+   "hint": "Boleh pilih lebih dari satu.",
+   "options": [
+    {
+     "value": "SAPA 129 (KemenPPPA)",
+     "label": "SAPA 129 (KemenPPPA)"
+    },
+    {
+     "value": "UPTD PPA di daerahku",
+     "label": "UPTD PPA di daerahku"
+    },
+    {
+     "value": "Polisi (110) / Unit PPA",
+     "label": "Polisi (110) / Unit PPA"
+    },
+    {
+     "value": "Layanan darurat (112)",
+     "label": "Layanan darurat (112)"
+    },
+    {
+     "value": "Puskesmas / rumah sakit",
+     "label": "Puskesmas / rumah sakit"
+    },
+    {
+     "value": "Lembaga bantuan hukum",
+     "label": "Lembaga bantuan hukum"
+    },
+    {
+     "value": "Tidak ada yang aku ketahui",
+     "label": "Tidak ada yang aku ketahui"
+    }
+   ]
+  },
+  {
+   "key": "q5",
+   "type": "single",
+   "required": false,
+   "optionalBadge": true,
+   "text": "Apakah kamu atau orang yang kamu kenal pernah menggunakan salah satu layanan tersebut?",
+   "options": [
+    {
+     "value": "Ya, aku sendiri",
+     "label": "Ya, aku sendiri"
+    },
+    {
+     "value": "Ya, orang yang aku kenal",
+     "label": "Ya, orang yang aku kenal"
+    },
+    {
+     "value": "Tidak",
+     "label": "Tidak"
+    },
+    {
+     "value": "Lebih memilih tidak menjawab",
+     "label": "Lebih memilih tidak menjawab"
+    }
+   ]
+  }
+ ]
+}

@@ -124,7 +124,7 @@ test('gagal permanen/terus-menerus: jalur darurat → 202; jika darurat juga gag
 
 test('normalisasi: bersihkan karakter kontrol, potong, dedup q4, flag too_fast, is_test', () => {
   const body = payload({
-    answers: { q1: 'Ada', q2: null, q3: '  a\u0000b‮c\n' + 'x'.repeat(5000), q4: ['A', 'A', ...Array.from({ length: 40 }, (_, i) => 'o' + i)], q5: '   ' },
+    answers: { q1: 'Tidak ada', q2: null, q3: '  a\u0000b‮c\n' + 'x'.repeat(5000), q4: ['A', 'A', ...Array.from({ length: 40 }, (_, i) => 'o' + i)], q5: '   ' },
     meta: { duration_ms: 1200, src: 'bad src!', referrer_host: 'L.Instagram.com', dpr: 99, screen_w: -5 },
   });
   const { row } = normalize(body, mkReq(null, { 'x-test-key': 'kunci-uji' }), ENV);
@@ -137,7 +137,7 @@ test('normalisasi: bersihkan karakter kontrol, potong, dedup q4, flag too_fast, 
 test('steps: hanya corong, tanpa isi jawaban; input rusak diabaikan (204)', async () => {
   const db = fakeDb();
   const h = stepsHandler({ env: ENV, getDb: () => db });
-  const good = JSON.stringify({ sid: ID, entry_route: 'beranda', ev: [{ step: 2, type: 'view', t_ms: 3000 }, { step: 9, type: 'view' }, { step: 1, type: 'hack' }, { step: 3, type: 'leave', t_ms: 1, q1: 'rahasia' }] });
+  const good = JSON.stringify({ sid: ID, entry_route: 'beranda', ev: [{ step: 2, type: 'view', t_ms: 3000 }, { step: 99, type: 'view' }, { step: 1, type: 'hack' }, { step: 3, type: 'leave', t_ms: 1, q1: 'rahasia' }] });
   const r = await run(h, mkReq(good));
   assert.equal(r.code, 204); assert.equal(db.state.events.length, 2);
   assert.ok(!JSON.stringify(db.state.events).includes('rahasia'));

@@ -1,5 +1,6 @@
 // Saring filter dari klien menjadi jsonb aman untuk fungsi database (_filtered). Kunci di luar daftar dibuang.
-const STR_KEYS = ['device_type', 'os', 'browser', 'src', 'entry_route', 'q1', 'q2', 'q5', 'country', 'region', 'language', 'device_model', 'q4_has', 'search'];
+const STR_KEYS = ['device_type', 'os', 'browser', 'src', 'entry_route', 'q1', 'q2', 'q5', 'country', 'region', 'language', 'device_model', 'q4_has', 'search', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+const KEY_RE = /^[a-z][a-z0-9_]{0,30}$/;
 const FLAGS = ['flagged', 'clean', 'dup', 'unsynced'];
 const SSTATUS = ['completed', 'in_progress', 'abandoned'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,6 +27,16 @@ export function sanitizeFilters(input) {
     if (typeof v === 'string' && v.trim() !== '') f[k] = v.trim().slice(0, k === 'search' ? 100 : 200);
   }
   if (FLAGS.includes(q.flag)) f.flag = q.flag;
+  if (['yes', 'no'].includes(q.ad)) f.ad = q.ad;
+  const ver = Number(q.version);
+  if (q.version !== '' && q.version != null && Number.isInteger(ver) && ver > 0 && ver < 100000) f.version = String(ver);
+  if (q.answers && typeof q.answers === 'object' && !Array.isArray(q.answers)) {
+    const a = {};
+    for (const [k, v] of Object.entries(q.answers).slice(0, 30)) {
+      if (KEY_RE.test(k) && typeof v === 'string' && v.trim() !== '') a[k] = v.trim().slice(0, 200);
+    }
+    if (Object.keys(a).length) f.answers = a;
+  }
   if (SSTATUS.includes(q.sstatus)) f.sstatus = q.sstatus;
   for (const k of ['dur_min', 'dur_max']) {
     const n = Number(q[k]);

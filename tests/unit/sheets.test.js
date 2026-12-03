@@ -179,7 +179,7 @@ test('CSV: kutip, netralkan formula-injection, BOM, titik-koma', () => {
   assert.equal(safeCell('a "b"\nc'), '"a ""b""\nc"'); assert.equal(safeCell(null), ''); assert.equal(safeCell(true), '"TRUE"'); assert.equal(safeCell(['A', 'B']), '"A | B"');
   const csv = toCsv(['a', 'b'], [{ a: 'x', b: '=cmd' }], ';');
   assert.ok(csv.startsWith('﻿"a";"b"\r\n')); assert.ok(csv.includes(`"x";"'=cmd"`));
-  assert.deepEqual(toSheetRow({ id: 'i', q4: ['A', 'B'], touch: true, q2: null }).slice(0, 7), ['i', '', '', '', '', 'A | B', '']);
+  assert.deepEqual(toSheetRow({ id: 'i', q4: ['A', 'B'], touch: true, q2: null }).slice(0, 8), ['i', '', '', '', '', '', 'A | B', '']);
 });
 
 // ─────────────────────────── otorisasi admin ───────────────────────────

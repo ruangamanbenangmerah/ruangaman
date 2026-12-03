@@ -2,14 +2,14 @@
 // Ekspor CSV seluruh data (tanpa batas 1.000 baris), hanya admin yang login (+MFA). Tercatat di audit_log.
 import { getDb as defaultGetDb } from './_lib/db.js';
 import { audit, requireStaff } from './_lib/auth.js';
-import { SHEET_COLUMNS } from './_lib/sheet.js';
+import { flattenRow, sheetColumns } from './_lib/sheet.js';
+import { allAnswerKeys } from './_lib/survey.js';
 import { toCsv } from './_lib/csv.js';
 import { send } from './_lib/util.js';
 import { sanitizeFilters } from './_lib/filters.js';
 
-const EXPORT_COLUMNS = [...SHEET_COLUMNS, 'q3_skipped', 'sheet_synced_at'];
 // Ekspor sesi pengisian (selesai / tidak selesai) — TANPA jawaban.
-const SESSION_COLUMNS = ['session_id', 'first_seen', 'last_seen', 'status', 'max_step', 'last_step', 'completed_at', 'left_flag', 'elapsed_ms', 'entry_route', 'src', 'device_type', 'os', 'browser', 'country', 'region', 'language'];
+const SESSION_COLUMNS = ['session_id', 'first_seen', 'last_seen', 'status', 'max_step', 'last_step', 'completed_at', 'left_flag', 'elapsed_ms', 'entry_route', 'src', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id_type', 'device_type', 'os', 'browser', 'country', 'region', 'language'];
 
 export function createHandler(deps = {}) {
   const getDb = deps.getDb || defaultGetDb;
@@ -46,7 +46,9 @@ export function createHandler(deps = {}) {
       res.setHeader('Content-Disposition', `attachment; filename="ruangaman-${sessions ? 'sesi' : 'survei'}-${stamp}.csv"`);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Row-Count', String(rows.length));
-      return res.status(200).send(toCsv(sessions ? SESSION_COLUMNS : EXPORT_COLUMNS, rows, sep));
+      const cols = sessions ? SESSION_COLUMNS : [...sheetColumns(await allAnswerKeys(db)), 'q3_skipped', 'sheet_synced_at'];
+      const flat = sessions ? rows : rows.map(flattenRow);
+      return res.status(200).send(toCsv(cols, flat, sep));
     } catch (e) {
       console.error(JSON.stringify({ level: 'error', msg: 'export_failed', message: String(e?.message || e) }));
       return send(res, 500, { ok: false, error: 'server' });

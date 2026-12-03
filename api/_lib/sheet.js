@@ -2,24 +2,38 @@
 
 // Urutan kolom = sumber kebenaran tunggal; Apps Script membuat/menyesuaikan header dari daftar ini.
 // Sengaja TIDAK memuat ip_hash, ua_hash, ua mentah, atau step_ms.
-export const SHEET_COLUMNS = [
-  'id', 'created_at', 'q1', 'q2', 'q3', 'q4', 'q5',
+export const SHEET_PRE = ['id', 'created_at', 'survey_version'];
+export const SHEET_POST = [
   'entry_route', 'src', 'referrer_host',
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'click_id_type',
   'device_type', 'device_model', 'os', 'os_ver', 'browser', 'browser_ver',
   'screen_w', 'screen_h', 'viewport_w', 'viewport_h', 'dpr', 'language', 'tz', 'net_type', 'touch',
   'country', 'region', 'duration_ms',
   'dup_suspect', 'flag_reason', 'is_test', 'deleted_at', 'schema_version',
 ];
-export const SHEET_SELECT = SHEET_COLUMNS.join(',');
+const LEGACY_ANSWER_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5'];
 
-export function toSheetRow(r) {
-  return SHEET_COLUMNS.map((c) => {
-    let v = r[c];
-    if (c === 'q4') v = Array.isArray(v) ? v.join(' | ') : '';
-    if (v === null || v === undefined) return '';
-    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
-    return String(v);
-  });
+/** Kolom Sheets = id, waktu, versi, kolom jawaban (key pertanyaan), lalu metadata. Header lama q1..q5 tetap sama. */
+export const sheetColumns = (answerKeys = LEGACY_ANSWER_KEYS) => [...SHEET_PRE, ...answerKeys, ...SHEET_POST];
+export const SHEET_COLUMNS = sheetColumns();
+export const SHEET_SELECT = [...SHEET_PRE, ...SHEET_POST, 'answers'].join(',');
+
+const cell = (v) => {
+  if (Array.isArray(v)) return v.join(' | ');
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  return String(v);
+};
+
+/** Ratakan baris database: jawaban (`answers`) menjadi kolom per key. */
+export function flattenRow(r) {
+  return { ...r, ...(r && typeof r.answers === 'object' && r.answers ? r.answers : {}) };
+}
+
+export function toSheetRow(r, columns = SHEET_COLUMNS) {
+  const flat = flattenRow(r);
+  // baris lama tanpa `answers` (mis. dari dead-letter) tetap terbaca lewat kolom q1..q5
+  return columns.map((c) => cell(flat[c]));
 }
 
 /** POST ke Apps Script. Mengembalikan {ok, data} atau {ok:false, error}. Tidak pernah melempar. */

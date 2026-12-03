@@ -1,7 +1,7 @@
 // Pelacakan sesi pengisian (selesai / tidak selesai). TANPA isi jawaban. Best-effort: tidak pernah mengganggu responden.
 import { logError } from './db.js';
 import { parseUA } from './ua.js';
-import { bool, clean, isUuid } from './util.js';
+import { bool, clean, cleanUtm, isUuid } from './util.js';
 
 /** Info kasar perangkat dari header (UA + lokasi kasar edge Vercel). */
 export function deviceInfo(req, meta = {}) {
@@ -20,6 +20,7 @@ export function sessionPayload(sid, req, extra = {}) {
     sid: sid.toLowerCase(), step: extra.step ?? null, completed: !!extra.completed, leave: !!extra.leave, t_ms: extra.t_ms ?? null,
     entry_route: clean(extra.entry_route, 100), src: src && /^[\w.\-]+$/.test(src) ? src : null, language: clean(extra.language, 35),
     ...deviceInfo(req, extra),
+    ...cleanUtm(extra),
   };
 }
 

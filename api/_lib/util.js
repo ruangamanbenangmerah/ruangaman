@@ -84,3 +84,18 @@ export function send(res, status, obj) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const CLICK_IDS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'twclid', 'li_fat_id', 'igshid', 'epik', 'rdt_cid', 'sccid'];
+export { CLICK_IDS };
+
+/** Ambil parameter iklan (UTM + jenis ID klik, TANPA nilai ID klik) dari objek datar. */
+export function cleanUtm(o) {
+  const m = o && typeof o === 'object' ? o : {};
+  const tok = (v, max, lower) => { const c = clean(typeof v === 'string' ? v : null, max); return c ? (lower ? c.toLowerCase() : c) : null; };
+  const cid = typeof m.click_id_type === 'string' ? m.click_id_type.toLowerCase() : null;
+  return {
+    utm_source: tok(m.utm_source, 100, true), utm_medium: tok(m.utm_medium, 100, true), utm_campaign: tok(m.utm_campaign, 150, false),
+    utm_content: tok(m.utm_content, 150, false), utm_term: tok(m.utm_term, 150, false),
+    click_id_type: cid && CLICK_IDS.includes(cid) ? cid : null,
+  };
+}

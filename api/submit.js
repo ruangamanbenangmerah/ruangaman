@@ -6,29 +6,22 @@ import { syncPending } from './_lib/sync.js';
 import { waitUntil } from '@vercel/functions';
 import { parseUA } from './_lib/ua.js';
 import { sessionPayload, trackSession } from './_lib/session.js';
-import { bool, clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
+import { V1_DEFINITION, getSurvey, legacyColumns, normalizeAnswers } from './_lib/survey.js';
+import { bool, clean, cleanUtm, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
 
 const MAX_BODY = 32 * 1024;
 const RETRY_DELAYS = [0, 400, 1200];
 
 /** Normalisasi payload → baris `submissions`. Longgar (memotong/membersihkan), tidak menolak karena teks. */
-export function normalize(body, req, env = process.env, now = new Date()) {
+export function normalize(body, req, env = process.env, now = new Date(), def = V1_DEFINITION, version = 1) {
   if (!body || typeof body !== 'object') return { error: 'body' };
   if (!isUuid(body.id)) return { error: 'id' };
   const a = body.answers && typeof body.answers === 'object' ? body.answers : null;
   if (!a) return { error: 'answers' };
 
-  const q1 = clean(a.q1, 200);
-  if (!q1) return { error: 'q1' };
-
-  const q4 = [];
-  if (Array.isArray(a.q4)) {
-    for (const o of a.q4) {
-      const c = clean(o, 200);
-      if (c && !q4.includes(c)) q4.push(c);
-      if (q4.length >= 20) break;
-    }
-  }
+  const { answers, flags: answerFlags } = normalizeAnswers(def, a);
+  if (!Object.keys(answers).length) return { error: 'answers' };
+  const legacy = legacyColumns(answers);
 
   const m = body.meta && typeof body.meta === 'object' ? body.meta : {};
   const ch = m.ch && typeof m.ch === 'object' ? m.ch : {};
@@ -44,14 +37,15 @@ export function normalize(body, req, env = process.env, now = new Date()) {
 
   const stepMs = {};
   if (m.step_ms && typeof m.step_ms === 'object') {
-    for (const k of ['1', '2', '3', '4', '5']) {
+    for (let i = 1; i <= 60; i++) {
+      const k = String(i);
       const v = num(m.step_ms[k], 0, 3600000);
       if (v !== null) stepMs[k] = v;
     }
   }
 
   const duration_ms = num(m.duration_ms, 0, 86400000);
-  const flags = [];
+  const flags = [...answerFlags];
   if (duration_ms !== null && duration_ms < 3000) flags.push('too_fast');
 
   const ip = clientIp(req);
@@ -61,11 +55,10 @@ export function normalize(body, req, env = process.env, now = new Date()) {
   const row = {
     id: body.id.toLowerCase(),
     schema_version: num(body.v, 1, 32767) ?? 1,
-    q1,
-    q2: clean(a.q2, 200),
-    q3: clean(a.q3, 2000),
-    q4,
-    q5: clean(a.q5, 200),
+    survey_version: version,
+    answers,
+    ...legacy,
+    ...cleanUtm(m),
 
     entry_route: clean(m.entry_route, 100),
     src: src && /^[\w.\-]+$/.test(src) ? src : null,
@@ -120,11 +113,25 @@ export function createHandler(deps = {}) {
     if (!sameOrigin(req, env.ALLOWED_ORIGINS)) return send(res, 403, { ok: false, error: 'origin' });
     if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(res, 413, { ok: false, error: 'too_large' });
 
-    const { row, sid, meta, error } = normalize(parseBody(req), req, env, now());
-    if (error) return send(res, 400, { ok: false, error: 'invalid', field: error });
-
+    const body = parseBody(req);
     let db;
     try { db = getDb(); } catch (e) { db = null; }
+
+    // versi survei yang dilihat responden (klien lama tanpa `sv` = versi 1). Versi tak dikenal → pakai versi live, diberi flag.
+    let def = V1_DEFINITION, version = 1, vFlag = null;
+    const sv = Number.isInteger(Number(body?.sv)) && Number(body?.sv) > 0 ? Number(body.sv) : 1;
+    if (db) {
+      const got = (await getSurvey(db, sv)) || null;
+      if (got) { def = got.definition; version = got.version; }
+      else {
+        const live = await getSurvey(db, null);
+        if (live) { def = live.definition; version = live.version; vFlag = 'unknown_version'; }
+        else if (sv !== 1) vFlag = 'unknown_version';
+      }
+    }
+    const { row, sid, meta, error } = normalize(body, req, env, now(), def, version);
+    if (error) return send(res, 400, { ok: false, error: 'invalid', field: error });
+    if (vFlag) row.flag_reason = [row.flag_reason, vFlag].filter(Boolean).join(';');
 
     // rate-limit (fail-open: jika DB bermasalah, jangan sampai menolak responden asli)
     if (db && row.ip_hash) {
