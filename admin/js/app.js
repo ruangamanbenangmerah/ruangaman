@@ -10,6 +10,7 @@
   });
 
   // ───────────────────────── state ─────────────────────────
+  const TABS = ['ringkasan', 'respons', 'sesi', 'analitik', 'sistem'];
   const FILTER_KEYS = ['q1', 'q2', 'q5', 'q4_has', 'device_type', 'os', 'browser', 'src', 'entry_route', 'regionSel', 'language', 'flag', 'search', 'dur_min', 'dur_max'];
   const blankFilters = () => ({ preset: 'all', from: '', to: '', q1: '', q2: '', q5: '', q4_has: '', device_type: '', os: '', browser: '', src: '', entry_route: '', regionSel: '', language: '', flag: '', search: '', dur_min: '', dur_max: '', include_test: false, include_deleted: false });
   const S = {
@@ -17,6 +18,7 @@
     stats: null, list: { total: 0, rows: [] }, sort: 'created_at', dir: 'desc', page: 1, size: 50, sel: new Set(),
     tsMode: 'day', auto: 0, lastRefresh: 0, seq: 0, lseq: 0, sheet: null, drawerRow: null, ready: false,
     cols: null, listDirty: true, sysLoaded: false,
+    sess: null, slist: { total: 0, rows: [] }, sstatus: '', ssort: 'first_seen', sdir: 'desc', spage: 1, ssize: 50, slistDirty: true, sseq: 0,
   };
   const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* abaikan */ } } };
 
@@ -230,7 +232,7 @@
     f.include_test = p.get('include_test') === '1'; f.include_deleted = p.get('include_deleted') === '1';
     if (!['today', 'yesterday', '7d', '30d', 'month', 'lastmonth', 'all', 'custom'].includes(f.preset)) f.preset = 'all';
     S.f = f;
-    const t = p.get('tab'); if (['ringkasan', 'respons', 'analitik', 'sistem'].includes(t)) S.tab = t;
+    const t = p.get('tab'); if (TABS.includes(t)) S.tab = t;
   }
   function serverFilters() { collectRegion(); return U.serverFilters(S.f); }
   function collectRegion() { const [c, r] = S.f.regionSel ? S.f.regionSel.split('\u0001') : ['', '']; S.f.country = c || ''; S.f.region = r || ''; }
@@ -262,7 +264,7 @@
   function onFilterChange() {
     collectFilters(); collectRegion();
     $('f-custom').hidden = S.f.preset !== 'custom';
-    S.page = 1; S.sel.clear(); S.listDirty = true;
+    S.page = 1; S.spage = 1; S.sel.clear(); S.listDirty = true; S.slistDirty = true;
     renderChips(); syncUrl(); refresh();
   }
   function setFilter(key, value) {
@@ -294,6 +296,30 @@
     if (error) throw error;
     return data;
   }
+  // Sesi: hanya filter yang berlaku pada sesi (periode + perangkat/sumber/wilayah/bahasa); filter jawaban tidak berlaku.
+  const SESSION_FILTER_KEYS = ['from', 'to', 'device_type', 'os', 'browser', 'src', 'entry_route', 'country', 'region', 'language'];
+  function sessionFilters(withStatus) {
+    const all = serverFilters(), f = {};
+    for (const k of SESSION_FILTER_KEYS) if (all[k]) f[k] = all[k];
+    if (withStatus && S.sstatus) f.sstatus = S.sstatus;
+    return f;
+  }
+  function ignoredForSessions() {
+    const f = serverFilters();
+    return ['q1', 'q2', 'q5', 'q4_has', 'flag', 'search', 'dur_min', 'dur_max', 'include_test', 'include_deleted'].filter((k) => f[k]);
+  }
+  async function loadSessStats() {
+    const my = ++S.sseq;
+    const { data, error } = await sb.rpc('admin_session_stats', { p_f: sessionFilters(false) });
+    if (my !== S.sseq) return undefined;
+    if (error) throw error;
+    return data;
+  }
+  async function loadSessList() {
+    const { data, error } = await sb.rpc('admin_session_list', { p_f: sessionFilters(true), p_sort: S.ssort, p_dir: S.sdir, p_limit: S.ssize, p_offset: (S.spage - 1) * S.ssize });
+    if (error) throw error;
+    return data;
+  }
   async function refresh({ quiet = false } = {}) {
     if (!S.ready) return;
     S.loading = true;
@@ -301,14 +327,20 @@
     if (!quiet) document.getElementById('main').classList.add('loading-fade');
     try {
       const prevTotal = S.stats?.total, prevAll = S.stats?.pipeline?.total_all;
+      // Data sesi bersifat tambahan: kegagalannya tidak boleh menjatuhkan seluruh dasbor.
+      const sessTask = loadSessStats().then((d) => ({ d }), (e) => ({ e }));
+      const sListTask = S.tab === 'sesi' || S.slistDirty ? loadSessList().then((d) => ({ d }), (e) => ({ e })) : Promise.resolve(null);
       const [stats, list] = await Promise.all([loadStats(), S.tab === 'respons' || S.listDirty ? loadList() : Promise.resolve(null)]);
+      const [ss, sl] = await Promise.all([sessTask, sListTask]);
       if (stats) S.stats = stats;
       if (list) { S.list = list; S.listDirty = false; }
+      if (ss && ss.d !== undefined) { S.sess = ss.d; S.sessErr = null; } else if (ss?.e) S.sessErr = String(ss.e.message || ss.e);
+      if (sl?.d) { S.slist = sl.d; S.slistDirty = false; } else if (sl?.e) S.sessErr = String(sl.e.message || sl.e);
       S.lastRefresh = Date.now(); setBanner('');
       dot.className = 'live on'; $('updated').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
       if (quiet && prevAll != null && stats && stats.pipeline.total_all > prevAll) toast(`+${stats.pipeline.total_all - prevAll} respons baru`);
       if (stats) { window.Views.renderRingkasan(); window.Views.renderAnalitik(); }
-      window.Views.renderRespons();
+      window.Views.renderRespons(); window.Views.renderSesi();
       if (S.tab === 'sistem') window.Views.renderSistem();
       void prevTotal;
     } catch (e) {
@@ -332,9 +364,10 @@
   function setTab(t, focus) {
     S.tab = t;
     for (const b of document.querySelectorAll('.tabs [role=tab]')) { const on = b.dataset.tab === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
-    for (const n of ['ringkasan', 'respons', 'analitik', 'sistem']) $('panel-' + n).hidden = n !== t;
+    for (const n of TABS) $('panel-' + n).hidden = n !== t;
     syncUrl();
     if (t === 'respons' && S.listDirty) refresh({ quiet: true }); else if (t === 'respons') window.Views.renderRespons();
+    if (t === 'sesi') { if (S.slistDirty) refresh({ quiet: true }); else window.Views.renderSesi(); }
     if (t === 'sistem') window.Views.renderSistem();
   }
 
@@ -356,20 +389,20 @@
     const token = data.session?.access_token;
     return fetch(path, { ...init, headers: { ...(init.headers || {}), Authorization: 'Bearer ' + token } });
   }
-  async function exportCsv(sep) {
+  async function exportCsv(sep, kind) {
     toast('Menyiapkan CSV…');
     try {
-      const f = serverFilters();
-      const r = await authFetch('/api/admin-export?sep=' + sep + '&f=' + encodeURIComponent(JSON.stringify(f)));
+      const f = kind === 'sessions' ? sessionFilters(true) : serverFilters();
+      const r = await authFetch('/api/admin-export?sep=' + sep + (kind === 'sessions' ? '&kind=sessions' : '') + '&f=' + encodeURIComponent(JSON.stringify(f)));
       if (!r.ok) throw new Error(r.status === 401 ? 'Akses ditolak / sesi berakhir' : 'Gagal (' + r.status + ')');
       const text = await r.text(), rows = r.headers.get('X-Row-Count');
-      const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `ruangaman-survei-${U.stamp()}.csv`;
+      const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `ruangaman-${kind === 'sessions' ? 'sesi' : 'survei'}-${U.stamp()}.csv`;
       U.download(name, text); toast(`CSV diunduh · ${int(Number(rows))} baris`);
     } catch (e) { toast('Ekspor gagal: ' + (e.message || e), true); }
   }
 
   // ───────────────────────── ekspor global untuk Views ─────────────────────────
-  window.App = { S, sb, $, LABEL, FLAG_NAME, FIELD_NAME, toast, confirmDlg, hydrate, refresh, setTab, setFilter, applyClickFilter, onFilterChange, exportCsv, authFetch, activeFilters, filterLabel, serverFilters, setBanner, LS, signOut };
+  window.App = { S, sb, $, LABEL, FLAG_NAME, FIELD_NAME, toast, confirmDlg, hydrate, refresh, setTab, setFilter, applyClickFilter, onFilterChange, exportCsv, authFetch, ignoredForSessions, activeFilters, filterLabel, serverFilters, setBanner, LS, signOut };
 
   // ───────────────────────── pemasangan event ─────────────────────────
   function wire() {
@@ -391,7 +424,7 @@
       if (!e.target.closest('.colmenu')) document.querySelector('.colpop')?.setAttribute('hidden', '');
     });
     document.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.hb.clickable')) { e.preventDefault(); applyClickFilter(e.target.dataset.filter, e.target.dataset.value); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.hb.clickable, td.clickable')) { e.preventDefault(); applyClickFilter(e.target.dataset.filter, e.target.dataset.value); }
       if (!S.ready) return;
       if (e.key === 'Escape') window.Views.closeDrawer();
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
@@ -399,8 +432,8 @@
     });
     // tab: panah kiri/kanan
     $('scr-app').querySelector('.tabs').addEventListener('keydown', (e) => {
-      const order = ['ringkasan', 'respons', 'analitik', 'sistem'], i = order.indexOf(S.tab);
-      if (e.key === 'ArrowRight') { e.preventDefault(); setTab(order[(i + 1) % 4], true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setTab(order[(i + 3) % 4], true); }
+      const order = TABS, i = order.indexOf(S.tab), n = order.length;
+      if (e.key === 'ArrowRight') { e.preventDefault(); setTab(order[(i + 1) % n], true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setTab(order[(i + n - 1) % n], true); }
     });
     for (const b of document.querySelectorAll('.tabs [role=tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
     // filter

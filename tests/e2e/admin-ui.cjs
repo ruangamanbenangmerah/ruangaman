@@ -62,6 +62,21 @@ function makeStats(f) {
   };
 }
 
+const SESS = Array.from({ length: 60 }, (_, i) => ({
+  session_id: `${String(i + 1).padStart(8, '0')}-1111-4111-8111-000000000000`, first_seen: new Date(Date.UTC(2026, 11, 3, 6, 0, 0) - i * 1800e3).toISOString(), last_seen: new Date(Date.UTC(2026, 11, 3, 6, 5, 0) - i * 1800e3).toISOString(),
+  max_step: i % 5 === 0 ? 5 : (i % 4) + 1, last_step: 2, completed: i % 5 === 0, completed_at: null, left_flag: i % 3 === 0, elapsed_ms: 30000 + i * 1000, entry_route: '#/survei', src: i % 2 ? 'instagram' : null,
+  device_type: i % 2 ? 'mobile' : 'desktop', os: i % 2 ? 'Android' : 'Windows', browser: 'Chrome', country: 'ID', region: 'Jawa Barat', language: 'id-ID', status: i % 5 === 0 ? 'completed' : i % 7 === 0 ? 'in_progress' : 'abandoned',
+}));
+function makeSessStats(f) {
+  const n = f.device_type ? 40 : 100, c = Math.round(n * 0.6), a = n - c - 3;
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  return { started: n, completed: c, abandoned: a, in_progress: 3, median_complete_ms: 95000, median_abandon_ms: 40000, submissions_in_range: c + 5,
+    abandoned_at: [{ k: 1, n: 5 }, { k: 3, n: a - 5 }], reach: [{ k: 1, n }, { k: 2, n: n - 5 }, { k: 3, n: n - 8 }, { k: 4, n: c + 2 }, { k: 5, n: c }],
+    by_day: [{ k: today, started: n, completed: c, abandoned: a }],
+    by_device_type: [{ k: 'mobile', started: 70, completed: 40, abandoned: 28 }, { k: '(tidak diketahui)', started: 2, completed: 0, abandoned: 2 }], by_os: [{ k: 'Android', started: 70, completed: 40, abandoned: 28 }], by_browser: [{ k: 'Chrome', started: 100, completed: 60, abandoned: 37 }],
+    by_src: [{ k: 'instagram', started: 60, completed: 40, abandoned: 15 }, { k: '(tanpa src)', started: 40, completed: 20, abandoned: 22 }], by_entry: [{ k: '#/survei', started: 100, completed: 60, abandoned: 37 }] };
+}
+
 // ─────────── pemasangan mock ───────────
 async function newApp(browser, base, opts = {}) {
   const o = { role: 'admin', mustChange: false, mfa: 'off', width: 1440, ...opts };
@@ -102,6 +117,13 @@ async function newApp(browser, base, opts = {}) {
       if (requireMfa && claims.aal !== 'aal2') return j(r, { code: 'P0001', message: 'not authorized' }, 400);
       if (name === 'admin_facets') return j(r, { device_type: ['desktop', 'mobile'], os: ['Android', 'Windows'], browser: ['Chrome'], src: ['instagram'], entry_route: ['#/survei'], region: [{ country: 'ID', region: 'Jawa Barat' }], language: ['id-ID'] });
       if (name === 'admin_stats') return j(r, makeStats(body.p_f || {}));
+      if (name === 'admin_session_stats') return opts.sessFail ? j(r, { code: 'P0001', message: 'boom sesi' }, 400) : j(r, makeSessStats(body.p_f || {}));
+      if (name === 'admin_session_list') {
+        let rows = SESS.slice(); const f = body.p_f || {};
+        if (f.sstatus) rows = rows.filter((x) => x.status === f.sstatus);
+        const dir = body.p_dir === 'asc' ? 1 : -1; rows.sort((a, b) => (a[body.p_sort] > b[body.p_sort] ? 1 : a[body.p_sort] < b[body.p_sort] ? -1 : 0) * dir);
+        return j(r, { total: rows.length, rows: rows.slice(body.p_offset, body.p_offset + body.p_limit) });
+      }
       if (name === 'admin_list') {
         let rows = ALL.slice(); const f = body.p_f || {};
         if (f.device_type) rows = rows.filter((x) => x.device_type === f.device_type);
@@ -224,9 +246,9 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     await login(page, base); await page.locator('.kpis').waitFor();
     await page.locator('#tab-respons').click(); await page.locator('table.data tbody tr').first().waitFor();
     assert.equal(await page.locator('table.data tbody tr[data-id]').count(), 50);
-    assert.match(await page.locator('.tbar').innerText(), /120 respons/);
-    assert.ok(await page.locator('th[aria-sort=descending]').count() === 1, 'urut default created_at desc');
-    await page.locator('[data-sort=duration_ms]').click(); await page.waitForFunction(() => document.querySelector('th[aria-sort=descending] button')?.dataset.sort === 'duration_ms');
+    assert.match(await page.locator('#panel-respons .tbar').innerText(), /120 respons/);
+    assert.ok(await page.locator('#panel-respons th[aria-sort=descending]').count() === 1, 'urut default created_at desc');
+    await page.locator('[data-sort=duration_ms]').click(); await page.waitForFunction(() => document.querySelector('#panel-respons th[aria-sort=descending] button')?.dataset.sort === 'duration_ms');
     const ls = log.rpc.filter((r) => r[0] === 'admin_list').pop()[1]; assert.equal(ls.p_sort, 'duration_ms'); assert.equal(ls.p_dir, 'desc');
     await page.locator('[data-sort=created_at]').click(); await page.waitForFunction(() => document.querySelector('th[aria-sort=descending] button')?.dataset.sort === 'created_at');
     await page.locator('[data-page=next]').click(); await page.waitForFunction(() => /Halaman 2 dari 3/.test(document.querySelector('.pager').innerText));
@@ -331,6 +353,55 @@ async function t(name, fn) { if (process.env.ONLY && !name.includes(process.env.
     assert.ok(await v.page.locator('#mfa-enroll').isHidden()); assert.ok(await v.page.locator('#mfa-lead').isVisible());
     await v.page.locator('#mfa-code').fill('123456'); await v.page.locator('#mfa-btn').click(); await v.page.locator('.kpis').waitFor();
     await v.ctx.close();
+  });
+
+  await t('sesi: selesai vs tidak selesai — KPI di Ringkasan, tab Sesi (grafik, tabel penyelesaian, daftar, filter status, urut, CSV)', async () => {
+    const { ctx, page, log } = await newApp(browser, base);
+    await login(page, base); await page.locator('.kpis').waitFor();
+    const strip = await page.locator('#panel-ringkasan .stat-row').innerText();
+    assert.match(strip, /Mulai mengisi/); assert.match(strip, /Selesai/); assert.match(strip, /Tidak selesai/); assert.match(strip, /Tingkat penyelesaian/); assert.match(strip, /100/); assert.match(strip, /62[,.]?\d?%|61[,.]?\d?%|63[,.]?\d?%/);
+    await page.locator('#tab-sesi').click(); await page.locator('#panel-sesi table.data').waitFor();
+    const txt = await page.locator('#panel-sesi').innerText();
+    if (process.env.SHOTS) { await page.screenshot({ path: process.env.SHOTS + '/sesi.png', fullPage: true }); await page.locator('#tab-ringkasan').click(); await page.screenshot({ path: process.env.SHOTS + '/ringkasan-sesi.png', clip: { x: 0, y: 0, width: 1440, height: 700 } }); await page.locator('#tab-sesi').click(); }
+    assert.match(txt, /jawaban tidak disimpan/i); assert.match(txt, /Di mana yang tidak selesai berhenti/); assert.match(txt, /Penyelesaian per perangkat/); assert.match(txt, /tidak punya jejak sesi/);
+    assert.ok(await page.locator('#panel-sesi svg.chart rect.bar').count() >= 2, 'grafik bertumpuk per hari');
+    assert.equal(await page.locator('#panel-sesi table.data tbody tr').count(), 50, 'halaman 1 = 50 baris');
+    assert.match(page.url(), /tab=sesi/);
+    // status
+    await page.locator('[data-sstatus=completed]').click();
+    await page.waitForFunction(() => /\b12\b sesi/.test(document.querySelector('#panel-sesi .tbar').innerText));
+    assert.equal((await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_list' && r[1].p_f.sstatus === 'completed').pop()))[1].p_f.sstatus, 'completed');
+    assert.ok((await page.locator('#panel-sesi table.data tbody .pill.aband').count()) === 0);
+    // sort
+    await page.locator('[data-sstatus=""]').click(); await page.locator('[data-ssort=elapsed_ms]').click();
+    const ls = await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_list' && r[1].p_sort === 'elapsed_ms').pop()); assert.equal(ls[1].p_dir, 'desc');
+    // halaman 2
+    await page.locator('[data-spage=next]').click();
+    await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_list' && r[1].p_offset === 50).pop());
+    // klik tabel penyelesaian → filter global
+    await page.locator('td.clickable[data-filter=device_type]').first().click();
+    await page.waitForFunction(() => /Perangkat: Ponsel/.test(document.getElementById('chips').innerText));
+    assert.equal((await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_stats' && r[1].p_f.device_type === 'mobile').pop()))[1].p_f.device_type, 'mobile');
+    assert.ok(!('sstatus' in log.rpc.filter((r) => r[0] === 'admin_session_stats').pop()[1].p_f), 'status tidak boleh ikut ke stats');
+    // filter jawaban tidak ikut ke sesi + catatan tampil
+    await page.locator('#btn-reset').click(); await page.locator('#f-q1').selectOption('Ada');
+    await page.waitForFunction(() => /Filter jawaban/.test(document.getElementById('panel-sesi').innerText));
+    const sf = await eventually(() => log.rpc.filter((r) => r[0] === 'admin_session_stats').pop()); assert.ok(!('q1' in sf[1].p_f), 'filter jawaban bocor ke sesi');
+    // CSV sesi
+    const dl = page.waitForEvent('download'); await page.locator('[data-act=csv-sessions]').click(); await dl;
+    assert.ok(log.fetches.some((u) => /kind=sessions/.test(u)), 'ekspor sesi tidak memanggil kind=sessions');
+    assert.deepEqual(log.pageErrors, []); noCsp(log);
+    await ctx.close();
+  });
+
+  await t('sesi: kegagalan data sesi tidak menjatuhkan dasbor lain', async () => {
+    const { ctx, page, log } = await newApp(browser, base, { sessFail: true });
+    await login(page, base); await page.locator('.kpis').waitFor();
+    assert.match(await page.locator('#panel-ringkasan').innerText(), /482/);
+    assert.match(await page.locator('#panel-ringkasan .banner.bad').innerText(), /Data sesi belum bisa dimuat/);
+    await page.locator('#tab-sesi').click(); assert.match(await page.locator('#panel-sesi').innerText(), /belum bisa dimuat/);
+    assert.deepEqual(log.pageErrors, []);
+    await ctx.close();
   });
 
   await t('keluar mengembalikan ke layar masuk; layar < 1100px menampilkan pesan khusus desktop', async () => {

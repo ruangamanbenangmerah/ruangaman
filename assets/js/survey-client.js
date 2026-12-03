@@ -62,7 +62,7 @@
   }
 
   function beacon(type, step, tMs) {
-    var body = JSON.stringify({ sid: sid, entry_route: entryRoute, ev: [{ step: step, type: type, t_ms: tMs }] });
+    var body = JSON.stringify({ sid: sid, entry_route: entryRoute, src: src, lang: (navigator.language || null), ev: [{ step: step, type: type, t_ms: tMs }] });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(STEPS_URL, new Blob([body], { type: 'text/plain' }))) return;
     } catch (e) { /* jatuh ke fetch */ }
@@ -79,6 +79,7 @@
   /** Dipanggil saat halaman survei tampil. Mereset pencatatan untuk upaya baru. */
   function start() {
     done = false; submitId = null; stepMs = {}; curStep = 0; startedAt = Date.now();
+    sid = uuid(); // setiap upaya pengisian = sesi baru (agar 'selesai' tidak menempel pada upaya berikutnya)
     loadHints();
     step(1);
   }
@@ -103,7 +104,7 @@
 
   function meta(now) {
     var m = {
-      entry_route: entryRoute, src: src, referrer_host: referrerHost,
+      sid: sid, entry_route: entryRoute, src: src, referrer_host: referrerHost,
       duration_ms: startedAt ? now - startedAt : null,
       step_ms: stepMs, ch: ch
     };

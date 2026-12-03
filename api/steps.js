@@ -1,6 +1,7 @@
 // POST /api/steps — corong/drop-off per langkah. TANPA isi jawaban. Selalu balas 204 (jangan ganggu pengguna).
 import { getDb as defaultGetDb, logError } from './_lib/db.js';
 import { clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send } from './_lib/util.js';
+import { sessionPayload, trackSession } from './_lib/session.js';
 
 const TYPES = new Set(['view', 'leave', 'submit_ok', 'submit_fail']);
 
@@ -15,6 +16,19 @@ export function normalizeEvents(body) {
     rows.push({ session_id: body.sid.toLowerCase(), step, type: e.type, entry_route: entry, t_ms: num(e.t_ms, 0, 86400000) });
   }
   return rows;
+}
+
+/** Ringkas beacon → satu pembaruan sesi: langkah terjauh/terakhir, sempat pergi, selesai, waktu. */
+export function summarizeSession(body, rows) {
+  const views = rows.filter((r) => r.type === 'view');
+  const last = rows[rows.length - 1];
+  return {
+    step: views.length ? Math.max(...views.map((r) => r.step)) : (last ? last.step : null),
+    leave: rows.some((r) => r.type === 'leave'),
+    completed: rows.some((r) => r.type === 'submit_ok'),
+    t_ms: Math.max(0, ...rows.map((r) => r.t_ms || 0)) || null,
+    entry_route: clean(body?.entry_route, 100), src: body?.src, language: body?.lang,
+  };
 }
 
 export function createHandler(deps = {}) {
@@ -34,8 +48,10 @@ export function createHandler(deps = {}) {
         const { data, error } = await db.rpc('rate_limit_hit', { p_key: 'steps:' + ipHash, p_window_seconds: 600, p_max: 300 });
         if (!error && data === false) return send(res, 204);
       }
+      const body = parseBody(req);
       const { error } = await db.from('events').insert(rows);
       if (error) await logError(db, 'api/steps', error.message, { code: error.code || null });
+      await trackSession(db, sessionPayload(body.sid, req, summarizeSession(body, rows)));
     } catch (e) {
       console.error(JSON.stringify({ level: 'warn', msg: 'steps_failed', message: String(e?.message || e) }));
     }

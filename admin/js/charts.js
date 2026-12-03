@@ -43,6 +43,36 @@
     return s;
   }
 
+  /** Batang bertumpuk. items: [{k, vals:[n1,n2,..]}], series: [{label,color}] */
+  function stacked(items, series, { width = 900, height = 240, label = (i) => i.k, tipFn } = {}) {
+    if (!items.length) return '<p class="empty">Belum ada data pada filter ini.</p>';
+    const W = width, H = height, L = 40, R = 8, T = 10, B = 30, pw = W - L - R, ph = H - T - B;
+    const sum = (i) => i.vals.reduce((a, b) => a + b, 0);
+    const max = niceMax(Math.max(1, ...items.map(sum)));
+    const bw = pw / items.length, gap = Math.min(4, bw * 0.2), ev = Math.max(1, Math.ceil(items.length / 12));
+    let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik batang bertumpuk: ${series.map((x) => x.label).join(', ')}">`;
+    for (let g = 0; g <= 4; g++) { const y = T + ph - (ph * g) / 4; s += `<g class="grid"><line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"></line></g><text x="${L - 6}" y="${y + 4}" text-anchor="end">${int((max * g) / 4)}</text>`; }
+    items.forEach((it, i) => {
+      let y = T + ph; const bwid = Math.min(bw - gap, 56), x = L + i * bw + (bw - bwid) / 2;
+      const t = tipFn ? tipFn(it) : `${label(it)} — ${series.map((sr, k) => `${sr.label}: ${int(it.vals[k])}`).join(' · ')}`;
+      it.vals.forEach((v, k) => { const h = (v / max) * ph; y -= h; if (h > 0) s += `<rect class="bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bwid).toFixed(1)}" height="${h.toFixed(1)}" fill="${series[k].color}"${tip(t)}></rect>`; });
+      s += `<rect x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}" fill="transparent"${tip(t)}></rect>`;
+      if (i % ev === 0) s += `<text x="${(x + bwid / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(label(it))}</text>`;
+    });
+    s += `<line class="axis" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"></line></svg>`;
+    return s + `<div class="legend">${series.map((x) => `<span><i data-bg="${x.color}"></i>${esc(x.label)}</span>`).join('')}</div>`;
+  }
+
+  /** Tabel tingkat penyelesaian per kelompok. rows: [{k, started, completed, abandoned}] */
+  function rateTable(rows, head = 'Kelompok', clickKey, labelFn = (k) => k) {
+    if (!rows.length) return '<p class="empty">Belum ada data sesi.</p>';
+    return `<table class="mx rate"><thead><tr><th>${esc(head)}</th><th>Mulai</th><th>Selesai</th><th>Tidak selesai</th><th class="bar-col">Tingkat selesai</th></tr></thead><tbody>${rows.map((r) => {
+      const fin = r.completed + r.abandoned, rate = fin ? (r.completed / fin) * 100 : null;
+      const click = clickKey && !/^\(/.test(r.k) ? ` class="clickable" tabindex="0" role="button" data-filter="${esc(clickKey)}" data-value="${esc(r.k)}"` : '';
+      return `<tr><td${click}>${esc(labelFn(r.k))}</td><td>${int(r.started)}</td><td>${int(r.completed)}</td><td>${int(r.abandoned)}</td><td class="bar-col">${rate === null ? '—' : `<span class="mini-track"><span class="fill" data-w="${rate.toFixed(1)}" data-bg="#1B9C85"></span></span> ${rate.toLocaleString('id-ID', { maximumFractionDigits: 0 })}%`}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+
   /** Garis/area (mis. kumulatif). */
   function line(items, { height = 240, color = C[0], label = (i) => i.k } = {}) {
     if (!items.length) return '<p class="empty">Belum ada data pada filter ini.</p>';
@@ -115,5 +145,5 @@
     return `<details class="tbl"><summary>Lihat sebagai tabel</summary><table class="mini"><thead><tr><th>${esc(head[0])}</th><th>${esc(head[1])}</th></tr></thead><tbody>${items.map((i) => `<tr><td>${esc(labelFn(i))}</td><td>${int(i.n)}</td></tr>`).join('')}</tbody></table></details>`;
   }
 
-  window.Charts = { C, columns, line, hbars, donut, heatmap, dataTable, fillDays };
+  window.Charts = { C, stacked, rateTable, columns, line, hbars, donut, heatmap, dataTable, fillDays };
 })();

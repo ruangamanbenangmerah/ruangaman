@@ -212,6 +212,9 @@ jenis perangkat, OS & versi, browser & versi, ukuran layar/viewport, DPR, bahasa
 
 | 5 | 🟡 | Kode selesai & teruji: `api/sync-sheets.js`, `api/admin-sheets.js` (status/rekonsiliasi, sinkron sekarang, impor dead-letter), `api/admin-export.js` (CSV), `apps-script/Code.gs` (kode asli dijalankan di sandbox tiruan: token, idempoten, sel teks anti-rumus, perbesar grid otomatis). Migrasi 0003 (lease sinkron). Spreadsheet dibuat: `1EUv8a_vgQijVDfAMQunc7pGJGqQgER6JVjWkBV429LI`. **Menunggu Anda:** deploy Apps Script + isi `SHEETS_WEBHOOK_URL`/`SHEETS_TOKEN` di Vercel. Domain `ruangaman-web.vercel.app` sudah dipasang. |
 
+| 6 | ✅ | Dasbor `/admin` (login ramah pengelola kata sandi, ganti sandi wajib, lupa sandi, MFA TOTP, peran admin/penampil; filter lengkap, statistik harian/mingguan/bulanan/kumulatif, analitik teknis, tabel respons + aksi massal, CSV data & analitik, cetak/PDF, status Sheets + kuras antrean otomatis). **Pelacakan sesi selesai vs tidak selesai** (migrasi 0007, `survey_sessions`, tab **Sesi**, KPI di Ringkasan, CSV sesi) — hanya langkah/waktu/perangkat kasar, **tanpa jawaban** untuk yang tidak mengirim. Uji: 34 unit, 9 E2E survei, 16 E2E dasbor (CSP ketat). |
+| 7–8 | ⏳ | QA/QC penuh di browser nyata (butuh `SUPABASE_SECRET_KEY` + Apps Script), pembuatan akun admin, kebijakan privasi, runbook. |
+
 **Catatan desain Fase 2:** teks pilihan jawaban disimpan di tabel `survey_options`. Jika klien mengubah teks pilihan di front-end, kiriman **tetap tersimpan** dan diberi `flag_reason = unknown_option:qN` — data tidak pernah ditolak karena revisi teks. Admin tinggal menambah opsi baru di `survey_options`.
 
 ## 14. Struktur repo target

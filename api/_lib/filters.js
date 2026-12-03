@@ -1,6 +1,7 @@
 // Saring filter dari klien menjadi jsonb aman untuk fungsi database (_filtered). Kunci di luar daftar dibuang.
 const STR_KEYS = ['device_type', 'os', 'browser', 'src', 'entry_route', 'q1', 'q2', 'q5', 'country', 'region', 'language', 'device_model', 'q4_has', 'search'];
 const FLAGS = ['flagged', 'clean', 'dup', 'unsynced'];
+const SSTATUS = ['completed', 'in_progress', 'abandoned'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function ts(v, endOfDay) {
@@ -25,6 +26,7 @@ export function sanitizeFilters(input) {
     if (typeof v === 'string' && v.trim() !== '') f[k] = v.trim().slice(0, k === 'search' ? 100 : 200);
   }
   if (FLAGS.includes(q.flag)) f.flag = q.flag;
+  if (SSTATUS.includes(q.sstatus)) f.sstatus = q.sstatus;
   for (const k of ['dur_min', 'dur_max']) {
     const n = Number(q[k]);
     if (q[k] !== '' && q[k] != null && Number.isFinite(n) && n >= 0 && n <= 86400000) f[k] = Math.trunc(n);

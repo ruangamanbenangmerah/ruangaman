@@ -5,6 +5,7 @@ import { deadLetter as defaultDeadLetter } from './_lib/deadletter.js';
 import { syncPending } from './_lib/sync.js';
 import { waitUntil } from '@vercel/functions';
 import { parseUA } from './_lib/ua.js';
+import { sessionPayload, trackSession } from './_lib/session.js';
 import { bool, clean, clientIp, dayHash, hashSecret, isUuid, num, parseBody, sameOrigin, send, sleep as defaultSleep } from './_lib/util.js';
 
 const MAX_BODY = 32 * 1024;
@@ -96,7 +97,7 @@ export function normalize(body, req, env = process.env, now = new Date()) {
     flag_reason: flags.length ? flags.join(';') : null,
     is_test: !!(env.TEST_KEY && headers['x-test-key'] === env.TEST_KEY),
   };
-  return { row };
+  return { row, sid: isUuid(m.sid) ? String(m.sid).toLowerCase() : null, meta: m };
 }
 
 const isPermanent = (err) => {
@@ -119,7 +120,7 @@ export function createHandler(deps = {}) {
     if (!sameOrigin(req, env.ALLOWED_ORIGINS)) return send(res, 403, { ok: false, error: 'origin' });
     if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(res, 413, { ok: false, error: 'too_large' });
 
-    const { row, error } = normalize(parseBody(req), req, env, now());
+    const { row, sid, meta, error } = normalize(parseBody(req), req, env, now());
     if (error) return send(res, 400, { ok: false, error: 'invalid', field: error });
 
     let db;
@@ -145,6 +146,8 @@ export function createHandler(deps = {}) {
               const p = afterInsert(row, db);
               if (p && typeof p.then === 'function') schedule(p.catch(() => {}));
             } catch { /* sinkron Sheets punya retry sendiri */ }
+            // tandai sesi pengisian ini SELESAI (best-effort; beacon "submit_ok" bisa saja diblokir pemblokir iklan)
+            if (sid) schedule(trackSession(db, sessionPayload(sid, req, { completed: true, t_ms: row.duration_ms, entry_route: row.entry_route, src: row.src, language: row.language, mobile: meta.ch?.mobile, touch: meta.touch })));
             return send(res, 200, { ok: true });
           }
           lastErr = insErr;

@@ -8,6 +8,8 @@ import { send } from './_lib/util.js';
 import { sanitizeFilters } from './_lib/filters.js';
 
 const EXPORT_COLUMNS = [...SHEET_COLUMNS, 'q3_skipped', 'sheet_synced_at'];
+// Ekspor sesi pengisian (selesai / tidak selesai) — TANPA jawaban.
+const SESSION_COLUMNS = ['session_id', 'first_seen', 'last_seen', 'status', 'max_step', 'last_step', 'completed_at', 'left_flag', 'elapsed_ms', 'entry_route', 'src', 'device_type', 'os', 'browser', 'country', 'region', 'language'];
 
 export function createHandler(deps = {}) {
   const getDb = deps.getDb || defaultGetDb;
@@ -25,23 +27,26 @@ export function createHandler(deps = {}) {
     if (typeof q.f === 'string' && q.f) { try { raw = JSON.parse(q.f); } catch { return send(res, 400, { ok: false, error: 'filter' }); } }
     const f = sanitizeFilters(raw);
     const sep = q.sep === 'semicolon' ? ';' : ',';
+    const sessions = q.kind === 'sessions';
 
     try {
       const rows = [];
       for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await db.rpc('admin_list_core', { p_f: f, p_sort: 'created_at', p_dir: 'asc', p_limit: 1000, p_offset: offset });
+        const { data, error } = sessions
+          ? await db.rpc('admin_session_list_core', { p_f: f, p_sort: 'first_seen', p_dir: 'asc', p_limit: 1000, p_offset: offset })
+          : await db.rpc('admin_list_core', { p_f: f, p_sort: 'created_at', p_dir: 'asc', p_limit: 1000, p_offset: offset });
         if (error) throw new Error(error.message);
         const page = data?.rows || [];
         rows.push(...page);
         if (page.length < 1000) break;
       }
-      await audit(db, staff.email, 'export_csv', null, { rows: rows.length, filters: f });
+      await audit(db, staff.email, sessions ? 'export_sessions_csv' : 'export_csv', null, { rows: rows.length, filters: f });
       const stamp = now().toISOString().slice(0, 16).replace(/[-:T]/g, '');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="ruangaman-survei-${stamp}.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="ruangaman-${sessions ? 'sesi' : 'survei'}-${stamp}.csv"`);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Row-Count', String(rows.length));
-      return res.status(200).send(toCsv(EXPORT_COLUMNS, rows, sep));
+      return res.status(200).send(toCsv(sessions ? SESSION_COLUMNS : EXPORT_COLUMNS, rows, sep));
     } catch (e) {
       console.error(JSON.stringify({ level: 'error', msg: 'export_failed', message: String(e?.message || e) }));
       return send(res, 500, { ok: false, error: 'server' });

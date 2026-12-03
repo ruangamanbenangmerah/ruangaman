@@ -28,6 +28,29 @@
   const panel = (title, body, { sub = '', right = '', cls = '' } = {}) => `<section class="panel ${cls}"><header><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${right}</header>${body}</section>`;
   const dayLabel = (k) => { const d = new Date(k + 'T00:00:00Z').getUTCDay(); return `${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][d]}, ${U.dlong(k)}`; };
 
+  // ───────────────────────── Sesi: selesai vs tidak selesai ─────────────────────────
+  const SSTAT = { completed: ['Selesai', 'done'], abandoned: ['Tidak selesai', 'aband'], in_progress: ['Sedang mengisi', 'prog'] };
+  function sessNums(ss) {
+    const fin = ss.completed + ss.abandoned;
+    return { fin, rate: fin ? (ss.completed / fin) * 100 : null };
+  }
+  function sessKpis(ss) {
+    const { rate } = sessNums(ss);
+    return [
+      kpi('Mulai mengisi', int(ss.started), 'sesi unik yang membuka survei'),
+      kpi('Selesai', int(ss.completed), `median ${U.dur(ss.median_complete_ms)}`, 'ok'),
+      kpi('Tidak selesai', int(ss.abandoned), `berhenti, median ${U.dur(ss.median_abandon_ms)}`, ss.abandoned ? 'warn' : ''),
+      kpi('Sedang mengisi', int(ss.in_progress), 'aktif < 30 menit lalu'),
+      kpi('Tingkat penyelesaian', rate === null ? '—' : rate.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%', 'selesai ÷ (selesai + tidak selesai)'),
+    ].join('');
+  }
+  function renderSessStrip() {
+    if (S.sessErr && !S.sess) return `<div class="banner bad">Data sesi belum bisa dimuat: ${esc(S.sessErr)}</div>`;
+    const ss = S.sess; if (!ss) return '';
+    if (!ss.started) return `<p class="note">Belum ada sesi pengisian yang terlacak pada filter ini. Sesi tercatat sejak pelacakan selesai/tidak-selesai aktif. <button class="link" data-go-tab="sesi">Lihat tab Sesi →</button></p>`;
+    return `<div class="stat-row">${sessKpis(ss)}</div>`;
+  }
+
   // ───────────────────────── Ringkasan ─────────────────────────
   function seriesFor(mode) {
     const st = S.stats, r = U.range(S.f.preset, S.f), today = U.today();
@@ -73,6 +96,7 @@
     $('panel-ringkasan').innerHTML = `${printHead()}
       <div class="page-head"><div><h1>Ringkasan</h1><p>${esc(filterSummary())}</p></div>${actionsBar()}</div>${emptyAll}
       <div class="kpis">${kpis}</div>
+      ${renderSessStrip()}
       <div class="grid">${panel('Tren respons', '<div id="ts-body"></div>', { sub: 'Waktu WIB (UTC+7). Garis oranye = rata-rata 7 hari.', right: `<div class="seg" role="group" aria-label="Skala waktu"><button data-ts="day" aria-pressed="true">Harian</button><button data-ts="week" aria-pressed="false">Mingguan</button><button data-ts="month" aria-pressed="false">Bulanan</button><button data-ts="cum" aria-pressed="false">Kumulatif</button></div>` })}</div>
       <div class="grid g3">
         ${panel('Q1 · Ada layanan di sekitarmu?', H(st.q1, { total: st.total, clickKey: 'q1' }), { sub: 'Klik baris untuk memfilter' })}
@@ -93,6 +117,72 @@
         ${panel('Lama mengisi', Charts.columns(st.dur_hist.map((d) => ({ k: d.k, n: d.n, label: d.k })), { width: 560, height: 200, label: (i) => i.label, every: 1, color: '#C94F7C', tipFn: (i) => `${i.k}: ${int(i.n)} respons` }), { sub: `Median ${U.dur(st.median_duration_ms)} · P90 ${U.dur(st.p90_duration_ms)}` })}
       </div>`;
     renderTS(); hydrate($('panel-ringkasan'));
+  }
+
+  // ───────────────────────── Sesi (tab) ─────────────────────────
+  const SCOLS = [
+    { l: 'Mulai (WIB)', sort: 'first_seen', cls: 'nowrap', r: (x) => esc(U.dt(x.first_seen)) },
+    { l: 'Status', sort: 'status', cls: 'nowrap', r: (x) => { const [t, c] = SSTAT[x.status] || [x.status, '']; return `<span class="pill ${c}">${esc(t)}</span>`; } },
+    { l: 'Langkah terjauh', sort: 'max_step', cls: 'nowrap', r: (x) => esc(STEP_NAME[x.max_step] || (x.max_step ? 'Langkah ' + x.max_step : 'Baru dibuka')) },
+    { l: 'Lama', sort: 'elapsed_ms', cls: 'num nowrap', r: (x) => esc(U.dur(x.elapsed_ms)) },
+    { l: 'Terakhir aktif', sort: 'last_seen', cls: 'nowrap', r: (x) => esc(U.dt(x.last_seen)) },
+    { l: 'Perangkat', sort: 'device_type', cls: 'nowrap', r: (x) => esc(dtype(x.device_type) || '—') },
+    { l: 'OS', sort: 'os', cls: 'nowrap', r: (x) => esc(x.os || '—') },
+    { l: 'Browser', sort: 'browser', cls: 'nowrap', r: (x) => esc(x.browser || '—') },
+    { l: 'Sumber', sort: 'src', r: (x) => (x.src ? esc(x.src) : '<span class="muted">—</span>') },
+    { l: 'Halaman masuk', sort: 'entry_route', r: (x) => esc(x.entry_route || '—') },
+    { l: 'Wilayah', r: (x) => esc((x.country || '?') + ' / ' + (x.region || '?')) },
+    { l: 'Keluar tab?', r: (x) => (x.left_flag ? 'ya' : '—'), cls: 'nowrap' },
+  ];
+  function renderSesi() {
+    const el = $('panel-sesi'); if (!el) return;
+    const ss = S.sess;
+    if (!ss) { el.innerHTML = `<div class="page-head"><div><h1>Sesi</h1></div></div>${S.sessErr ? `<div class="banner bad">Data sesi belum bisa dimuat: ${esc(S.sessErr)}</div>` : '<p class="muted">Memuat…</p>'}`; return; }
+    const ign = A.ignoredForSessions(), { total, rows } = S.slist, pages = Math.max(1, Math.ceil(total / S.ssize));
+    if (S.spage > pages) { S.spage = pages; S.slistDirty = true; A.refresh({ quiet: true }); return; }
+    const from = total ? (S.spage - 1) * S.ssize + 1 : 0, to = Math.min(total, S.spage * S.ssize);
+    const noTrace = Math.max(0, (ss.submissions_in_range || 0) - ss.completed);
+    const reachTot = ss.reach?.[0]?.n || 0;
+    const reach = (ss.reach || []).map((r) => ({ k: STEP_NAME[r.k] || 'Langkah ' + r.k, n: r.n }));
+    const stop = (ss.abandoned_at || []).map((r) => ({ k: STEP_NAME[r.k] || (r.k ? 'Langkah ' + r.k : 'Baru dibuka, belum menjawab'), n: r.n })).sort((a, b) => b.n - a.n);
+    const byDay = (ss.by_day || []).map((d) => ({ k: d.k, vals: [d.completed, d.abandoned, Math.max(0, d.started - d.completed - d.abandoned)] }));
+    const series = [{ label: 'Selesai', color: '#1B9C85' }, { label: 'Tidak selesai', color: '#C94F7C' }, { label: 'Sedang mengisi', color: '#FFAF42' }];
+    const head = SCOLS.map((c) => {
+      const cur = c.sort && S.ssort === c.sort, arrow = cur ? (S.sdir === 'asc' ? '▲' : '▼') : '';
+      return `<th class="${c.cls || ''}" scope="col"${c.sort ? ` aria-sort="${cur ? (S.sdir === 'asc' ? 'ascending' : 'descending') : 'none'}"` : ''}>${c.sort ? `<button data-ssort="${c.sort}" title="Urutkan">${esc(c.l)} <span class="arr">${arrow}</span></button>` : esc(c.l)}</th>`;
+    }).join('');
+    const body = rows.map((x) => `<tr aria-label="Sesi ${esc(U.dt(x.first_seen))}">${SCOLS.map((c) => `<td class="${c.cls || ''}">${c.r(x)}</td>`).join('')}</tr>`).join('');
+    const sub = (v, l) => `<button data-sstatus="${v}" aria-pressed="${S.sstatus === v}">${l}</button>`;
+    el.innerHTML = `${printHead()}
+      <div class="page-head"><div><h1>Sesi pengisian</h1><p>${esc(filterSummary())}</p></div>
+        <div class="row gap"><button class="ghost sm" data-act="csv-sessions">⬇ CSV sesi</button><button class="ghost sm" data-act="csv-analytics">⬇ CSV analitik</button><button class="ghost sm" data-act="print">🖨 Cetak / PDF</button></div></div>
+      <p class="note">Mencatat <b>semua</b> yang membuka survei — yang selesai maupun yang berhenti di tengah. Untuk yang tidak selesai hanya disimpan <b>langkah terjauh, lama, dan data teknis kasar</b>; <b>jawaban tidak disimpan</b> kecuali setelah menekan Kirim.${ign.length ? ` Filter jawaban/kualitas yang aktif tidak berlaku di tab ini.` : ''}</p>
+      <div class="stat-row">${sessKpis(ss)}</div>
+      ${noTrace ? `<p class="note">${int(noTrace)} respons pada periode ini tidak punya jejak sesi (mis. pemblokir iklan/skrip, atau dikirim sebelum pelacakan sesi aktif) — angka “Selesai” memang bisa sedikit di bawah total respons.</p>` : ''}
+      <div class="grid">${panel('Mulai, selesai, dan berhenti per hari', Charts.stacked(byDay, series, { label: (i) => U.dshort(i.k), tipFn: (i) => `${dayLabel(i.k)} — Selesai: ${int(i.vals[0])} · Tidak selesai: ${int(i.vals[1])} · Mengisi: ${int(i.vals[2])}` }), { sub: 'Berdasarkan hari sesi dimulai (WIB)' })}</div>
+      <div class="grid g2">
+        ${panel('Berapa yang sampai ke tiap pertanyaan', H(reach, { total: reachTot || undefined, color: '#750054', max: 5 }) + `<p class="muted small">Persen terhadap yang membuka survei. Q2 hanya muncul bila Q1 = “Ada”.</p>`, { sub: 'Sesi yang mencapai langkah tersebut' })}
+        ${panel('Di mana yang tidak selesai berhenti', H(stop, { total: ss.abandoned || undefined, color: '#C94F7C', max: 6, empty: 'Belum ada yang berhenti di tengah 🎉' }), { sub: 'Langkah terjauh yang sempat dibuka' })}
+      </div>
+      <div class="grid g3">
+        ${panel('Penyelesaian per perangkat', Charts.rateTable(ss.by_device_type || [], 'Perangkat', 'device_type', dtype))}
+        ${panel('Penyelesaian per OS', Charts.rateTable(ss.by_os || [], 'OS', 'os'))}
+        ${panel('Penyelesaian per browser', Charts.rateTable(ss.by_browser || [], 'Browser', 'browser'))}
+      </div>
+      <div class="grid g2">
+        ${panel('Penyelesaian per sumber (?src=)', Charts.rateTable(ss.by_src || [], 'Sumber', 'src'))}
+        ${panel('Penyelesaian per halaman masuk', Charts.rateTable(ss.by_entry || [], 'Halaman masuk', 'entry_route'))}
+      </div>
+      <section class="panel"><header><div><h2>Daftar sesi</h2><p>Satu baris per orang yang membuka survei (tanpa jawaban).</p></div></header>
+        <div class="subtabs" role="group" aria-label="Status sesi">${sub('', 'Semua')}${sub('completed', 'Selesai')}${sub('abandoned', 'Tidak selesai')}${sub('in_progress', 'Sedang mengisi')}</div>
+        <div class="tbar"><span><b>${int(total)}</b> sesi${total ? ` · menampilkan ${int(from)}–${int(to)}` : ''}</span><span class="grow"></span>
+          <label class="sr-only" for="spg-size">Baris per halaman</label><select id="spg-size" class="sm">${[25, 50, 100, 200].map((n) => `<option value="${n}" ${n === S.ssize ? 'selected' : ''}>${n} / halaman</option>`).join('')}</select></div>
+        <div class="tablewrap"><table class="data"><caption class="sr-only">Daftar sesi pengisian survei</caption><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${SCOLS.length}" class="empty">Belum ada sesi yang cocok dengan filter.</td></tr>`}</tbody></table></div>
+        <div class="pager"><span class="muted small">Halaman ${S.spage} dari ${int(pages)}</span><span class="grow"></span>
+          <button class="ghost sm" data-spage="first" ${S.spage <= 1 ? 'disabled' : ''} aria-label="Halaman pertama">«</button><button class="ghost sm" data-spage="prev" ${S.spage <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button>
+          <button class="ghost sm" data-spage="next" ${S.spage >= pages ? 'disabled' : ''}>Berikutnya ›</button><button class="ghost sm" data-spage="last" ${S.spage >= pages ? 'disabled' : ''} aria-label="Halaman terakhir">»</button></div>
+      </section>`;
+    hydrate(el);
   }
 
   // ───────────────────────── Analitik ─────────────────────────
@@ -150,6 +240,17 @@
     add('penanda_kualitas', st.flags, (x) => LABEL.flagKind(x.k)); add('durasi', st.dur_hist);
     st.funnel.forEach((x) => rows.push(['corong_sesi_melihat', STEP_NAME[x.k] || x.k, x.n, ''])); st.leave.forEach((x) => rows.push(['corong_sesi_keluar_di', STEP_NAME[x.k] || x.k, x.n, '']));
     rows.push(['corong', 'sesi_kirim_berhasil', st.submit_ok_sessions, ''], ['corong', 'sesi_kirim_gagal', st.submit_fail_sessions, '']);
+    const ss = S.sess;
+    if (ss) {
+      rows.push(['sesi', 'mulai', ss.started, ''], ['sesi', 'selesai', ss.completed, ''], ['sesi', 'tidak_selesai', ss.abandoned, ''], ['sesi', 'sedang_mengisi', ss.in_progress, ''],
+        ['sesi', 'tingkat_penyelesaian_persen', sessNums(ss).rate === null ? '' : Math.round(sessNums(ss).rate * 10) / 10, ''],
+        ['sesi', 'median_waktu_selesai_detik', ss.median_complete_ms == null ? '' : Math.round(ss.median_complete_ms / 1000), ''], ['sesi', 'median_waktu_berhenti_detik', ss.median_abandon_ms == null ? '' : Math.round(ss.median_abandon_ms / 1000), '']);
+      (ss.reach || []).forEach((x) => rows.push(['sesi_mencapai_langkah', STEP_NAME[x.k] || x.k, x.n, ss.started ? Math.round((x.n / ss.started) * 1000) / 10 : '']));
+      (ss.abandoned_at || []).forEach((x) => rows.push(['sesi_berhenti_di', STEP_NAME[x.k] || x.k, x.n, '']));
+      (ss.by_day || []).forEach((x) => rows.push(['sesi_per_hari', `${x.k} mulai/selesai/tidak_selesai`, `${x.started}/${x.completed}/${x.abandoned}`, '']));
+      for (const [sec, list] of [['sesi_per_perangkat', ss.by_device_type], ['sesi_per_os', ss.by_os], ['sesi_per_browser', ss.by_browser], ['sesi_per_sumber', ss.by_src], ['sesi_per_halaman_masuk', ss.by_entry]])
+        (list || []).forEach((x) => rows.push([sec, `${x.k} mulai/selesai/tidak_selesai`, `${x.started}/${x.completed}/${x.abandoned}`, x.completed + x.abandoned ? Math.round((x.completed / (x.completed + x.abandoned)) * 1000) / 10 : '']));
+    }
     U.download(`ruangaman-analitik-${U.stamp()}.csv`, U.csv(['bagian', 'kunci', 'jumlah', 'persen'], rows));
     toast('CSV analitik diunduh');
   }
@@ -337,8 +438,13 @@
     document.addEventListener('click', (e) => {
       const t = e.target;
       const act = t.closest('[data-act]')?.dataset.act;
+      if (act === 'csv-sessions') return A.exportCsv('comma', 'sessions');
       if (act === 'csv-comma') return A.exportCsv('comma'); if (act === 'csv-semi') return A.exportCsv('semicolon');
       if (act === 'reset') return $('btn-reset').click(); if (act === 'csv-analytics') return analyticsCsv(); if (act === 'print') return printReport();
+      const gt = t.closest('[data-go-tab]'); if (gt) return A.setTab(gt.dataset.goTab);
+      const ss = t.closest('[data-sstatus]'); if (ss) { S.sstatus = ss.dataset.sstatus; S.spage = 1; S.slistDirty = true; return A.refresh({ quiet: true }); }
+      const so = t.closest('[data-ssort]'); if (so) { const k = so.dataset.ssort; if (S.ssort === k) S.sdir = S.sdir === 'asc' ? 'desc' : 'asc'; else { S.ssort = k; S.sdir = k === 'first_seen' || k === 'last_seen' || k === 'elapsed_ms' || k === 'max_step' ? 'desc' : 'asc'; } S.spage = 1; S.slistDirty = true; return A.refresh({ quiet: true }); }
+      const sp = t.closest('[data-spage]'); if (sp && !sp.disabled) { const pages = Math.max(1, Math.ceil(S.slist.total / S.ssize)); S.spage = Math.max(1, { first: 1, prev: S.spage - 1, next: S.spage + 1, last: pages }[sp.dataset.spage]); S.slistDirty = true; return A.refresh({ quiet: true }); }
       const ts = t.closest('[data-ts]'); if (ts) { S.tsMode = ts.dataset.ts; return renderTS(); }
       const sort = t.closest('[data-sort]'); if (sort) { const k = sort.dataset.sort; if (S.sort === k) S.dir = S.dir === 'asc' ? 'desc' : 'asc'; else { S.sort = k; S.dir = k === 'created_at' || k === 'duration_ms' ? 'desc' : 'asc'; } S.page = 1; S.listDirty = true; return A.refresh({ quiet: true }); }
       const pg = t.closest('[data-page]'); if (pg && !pg.disabled) { const pages = Math.max(1, Math.ceil(S.list.total / S.size)); return goPage({ first: 1, prev: S.page - 1, next: S.page + 1, last: pages }[pg.dataset.page]); }
@@ -353,8 +459,8 @@
       const tr = t.closest('#panel-respons tbody tr[data-id]'); if (tr && !t.closest('.c')) openDrawer(tr.dataset.id);
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('#panel-respons tbody tr[data-id]')) openDrawer(e.target.dataset.id); if (e.key === 'Enter' && e.target.id === 'pg-go') goPage(Number(e.target.value) || 1); });
-    document.addEventListener('change', (e) => { if (e.target.id === 'pg-size') { S.size = Number(e.target.value); A.LS.set('ra_size', String(S.size)); S.page = 1; S.listDirty = true; A.refresh({ quiet: true }); } if (e.target.id === 'pg-go') goPage(Number(e.target.value) || 1); });
+    document.addEventListener('change', (e) => { if (e.target.id === 'spg-size') { S.ssize = Number(e.target.value); S.spage = 1; S.slistDirty = true; A.refresh({ quiet: true }); } if (e.target.id === 'pg-size') { S.size = Number(e.target.value); A.LS.set('ra_size', String(S.size)); S.page = 1; S.listDirty = true; A.refresh({ quiet: true }); } if (e.target.id === 'pg-go') goPage(Number(e.target.value) || 1); });
   }
 
-  window.Views = { init, renderRingkasan, renderAnalitik, renderRespons, renderSistem, closeDrawer };
+  window.Views = { init, renderRingkasan, renderAnalitik, renderRespons, renderSesi, renderSistem, closeDrawer };
 })();
