@@ -199,6 +199,15 @@ jenis perangkat, OS & versi, browser & versi, ukuran layar/viewport, DPR, bahasa
 | Spam/bot | honeypot, waktu minimum, rate-limit, `dup_suspect` |
 | Ketergantungan hash-routing | tidak diubah; rute masuk dibaca dari `location.hash` awal |
 
+## 15. Progres eksekusi
+| Fase | Status | Catatan |
+|---|---|---|
+| 0 | ✅ | Plan disetujui, 4 keputusan dicatat (§12.0). Sisa pertanyaan §12.1 belum menghalangi. |
+| 1 | ✅ | Front-end asli masuk repo apa adanya (`diff -r` identik dengan zip). `main` dibuat; Anda mengizinkan push langsung ke `main` selama belum dipreview ke klien. |
+| 2 | ✅ | Project Supabase baru **`ruangaman-survei`** (`rdowvludkjtrycrqklug`, ap-southeast-1). Project Tokyo lama (`nkmzyizgxdqbxdhtehbu`, kosong) di-pause. Migrasi `supabase/migrations/20261203000001_core_schema.sql` diterapkan dan **diuji** (idempoten, soft-validate + flag, jawaban immutable, anon = 0 akses, non-admin = 0 baris, rate-limit). Advisor keamanan: hanya 2 catatan yang disengaja (lihat catatan di migrasi). |
+
+**Catatan desain Fase 2:** teks pilihan jawaban disimpan di tabel `survey_options`. Jika klien mengubah teks pilihan di front-end, kiriman **tetap tersimpan** dan diberi `flag_reason = unknown_option:qN` — data tidak pernah ditolak karena revisi teks. Admin tinggal menambah opsi baru di `survey_options`.
+
 ## 14. Struktur repo target
 ```
 / index.html, assets/ ...        # front-end asli (hanya perubahan di §6)
