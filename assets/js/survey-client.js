@@ -42,6 +42,26 @@
     } catch (e) { return null; }
   })();
 
+  // Parameter iklan (UTM) + JENIS ID klik (nilai ID klik TIDAK disimpan). Dibaca saat skrip dimuat, seperti `src`.
+  var ads = (function () {
+    var o = { utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, utm_term: null, click_id_type: null };
+    var CLICKS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'twclid', 'li_fat_id', 'igshid', 'epik', 'rdt_cid', 'sccid'];
+    try {
+      var h = location.hash || '', qi = h.indexOf('?');
+      var sets = [new URLSearchParams(location.search)];
+      if (qi >= 0) sets.push(new URLSearchParams(h.slice(qi + 1)));
+      sets.forEach(function (p) {
+        Object.keys(o).forEach(function (k) {
+          if (k === 'click_id_type' || o[k]) return;
+          var v = p.get(k);
+          if (v) { v = v.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 150); if (v) o[k] = v; }
+        });
+        if (!o.click_id_type) for (var i = 0; i < CLICKS.length; i++) if (p.has(CLICKS[i])) { o.click_id_type = CLICKS[i]; break; }
+      });
+    } catch (e) { /* abaikan */ }
+    return o;
+  })();
+
   var sid = uuid();          // ID sesi acak, hanya di memori tab
   var submitId = null;       // dibuat sekali per upaya kirim, dipakai ulang saat retry
   var startedAt = 0, stepStart = 0, curStep = 0, stepMs = {}, done = false, leaveSent = false;
@@ -62,7 +82,7 @@
   }
 
   function beacon(type, step, tMs) {
-    var body = JSON.stringify({ sid: sid, entry_route: entryRoute, src: src, lang: (navigator.language || null), ev: [{ step: step, type: type, t_ms: tMs }] });
+    var body = JSON.stringify({ sid: sid, entry_route: entryRoute, src: src, lang: (navigator.language || null), utm_source: ads.utm_source, utm_medium: ads.utm_medium, utm_campaign: ads.utm_campaign, utm_content: ads.utm_content, utm_term: ads.utm_term, click_id_type: ads.click_id_type, ev: [{ step: step, type: type, t_ms: tMs }] });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(STEPS_URL, new Blob([body], { type: 'text/plain' }))) return;
     } catch (e) { /* jatuh ke fetch */ }
@@ -105,6 +125,7 @@
   function meta(now) {
     var m = {
       sid: sid, entry_route: entryRoute, src: src, referrer_host: referrerHost,
+      utm_source: ads.utm_source, utm_medium: ads.utm_medium, utm_campaign: ads.utm_campaign, utm_content: ads.utm_content, utm_term: ads.utm_term, click_id_type: ads.click_id_type,
       duration_ms: startedAt ? now - startedAt : null,
       step_ms: stepMs, ch: ch
     };
@@ -153,25 +174,14 @@
    * Kirim jawaban. Resolve true HANYA jika server mengonfirmasi tersimpan.
    * Aman dipanggil ulang ("Coba lagi"): ID yang sama → tidak pernah dobel.
    */
-  function submit(ans) {
+  function submit(ans, version) {
     if (done) return Promise.resolve(true);
     if (!submitId) submitId = uuid();
     ans = ans || {};
     var now = Date.now();
     closeStep(now);
-    var q1 = ans.q1 || null;
-    var q3 = typeof ans.q3 === 'string' ? ans.q3.trim() : '';
-    var payload = {
-      id: submitId, v: 1,
-      answers: {
-        q1: q1,
-        q2: q1 === 'Ada' ? (ans.q2 || null) : null, // q2 hanya ditanyakan bila q1 = "Ada" (hindari sisa jawaban lama)
-        q3: q3 || null,
-        q4: Array.isArray(ans.q4) ? ans.q4 : [],
-        q5: ans.q5 || null
-      },
-      meta: meta(now)
-    };
+    // `ans` sudah berisi HANYA jawaban pertanyaan yang tampil (disaring oleh halaman survei)
+    var payload = { id: submitId, v: 1, sv: version || 1, answers: ans, meta: meta(now) };
     return sendWithRetry(JSON.stringify(payload)).then(function (ok) {
       if (ok) { done = true; beacon('submit_ok', curStep, Date.now() - startedAt); }
       else beacon('submit_fail', curStep, Date.now() - startedAt);

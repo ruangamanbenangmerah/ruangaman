@@ -62,7 +62,8 @@
    "hint": "Tulis semua yang terpikir olehmu. Tidak ada jawaban benar atau salah.",
    "note": "Setelah lanjut, jawaban ini tidak bisa diubah lagi.",
    "placeholder": "Tulis jawabanmu di sini",
-   "inputLabel": "Jawabanmu"
+   "inputLabel": "Jawabanmu",
+   "locked": true
   },
   {
    "key": "q4",

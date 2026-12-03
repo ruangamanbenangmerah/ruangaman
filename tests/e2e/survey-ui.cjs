@@ -158,7 +158,32 @@ async function t(name, fn) {
     await next(page).click();
     await page.getByRole('button', { name: 'Kirim jawaban' }).click();
     await page.getByText('Terima kasih sudah membantu!').waitFor();
-    assert.equal(submits[0].answers.q1, 'Tidak ada'); assert.equal(submits[0].answers.q2, null); assert.equal(submits[0].answers.q3, null); assert.equal(submits[0].answers.q5, null);
+    assert.equal(submits[0].answers.q1, 'Tidak ada'); assert.ok(submits[0].answers.q2 == null); assert.ok(submits[0].answers.q3 == null); assert.ok(submits[0].answers.q5 == null);
+    await ctx.close();
+  });
+
+  await t('pertanyaan dinamis: definisi v2 dari /api/survey-config dirender & dikirim dengan sv=2', async () => {
+    const { page, submits, ctx } = await newPage(browser, base, async (r) => r.fulfill({ status: 200, body: '{"ok":true}', contentType: 'application/json' }));
+    const def = { questions: [
+      { key: 'usia', type: 'single', required: true, text: 'Berapa usiamu?', options: [{ value: '<20', label: 'Di bawah 20' }, { value: '20+', label: '20 ke atas' }] },
+      { key: 'kota', type: 'text', required: true, text: 'Kota asalmu?', placeholder: 'Ketik kota' },
+      { key: 'media', type: 'multi', required: false, optionalBadge: true, text: 'Media apa?', options: [{ value: 'IG', label: 'Instagram' }, { value: 'TT', label: 'TikTok' }] },
+    ] };
+    await page.route('**/api/survey-config', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, version: 2, definition: def }) }));
+    await page.goto(base + '/?utm_source=Instagram&utm_medium=cpc&utm_campaign=Promo_1&utm_content=vid-a&utm_term=ruang&fbclid=SECRET123#survei', { waitUntil: 'domcontentloaded' });
+    await page.getByText('Berapa usiamu?').waitFor();
+    await page.getByText('3 pertanyaan, sekitar 1 menit.').waitFor();
+    await radio(page, '20 ke atas').click(); await next(page).click();
+    await page.getByPlaceholder('Ketik kota').waitFor();
+    assert.equal(await next(page).isDisabled(), true, 'teks wajib: tombol nonaktif bila kosong');
+    await page.getByPlaceholder('Ketik kota').fill('Bandung'); await next(page).click();
+    await page.getByText('Opsional').waitFor();
+    await page.getByRole('button', { name: 'Kirim jawaban' }).click();
+    await page.getByText('Terima kasih sudah membantu!').waitFor();
+    const b = submits[0];
+    assert.equal(b.sv, 2); assert.deepEqual(b.answers, { usia: '20+', kota: 'Bandung' });
+    assert.equal(b.meta.utm_source, 'Instagram'); assert.equal(b.meta.utm_campaign, 'Promo_1'); assert.equal(b.meta.utm_term, 'ruang'); assert.equal(b.meta.click_id_type, 'fbclid');
+    assert.ok(!JSON.stringify(b).includes('SECRET123'), 'nilai ID klik tidak boleh dikirim');
     await ctx.close();
   });
 

@@ -289,18 +289,61 @@ list: uptd.filter((u) => u.r === picked)
 return Component;})();
 __PAGES["survei"].Logic=(function(){
 class Component extends DCLogic {
-track(m, a) { try { const t = window.RuangAmanSurvey; if (t && t[m]) t[m](a); } catch (e) {} }
-componentDidMount() { this.track('start'); }
+track(m, a, b) { try { const t = window.RuangAmanSurvey; if (t && t[m]) t[m](a, b); } catch (e) {} }
+componentDidMount() {
+const bundled = window.RA_SURVEY_DEF || { version: 1, definition: { questions: [] } };
+this.setState({ sv: bundled.version, def: bundled.definition, loading: true, step: 1, ans: {}, hist: [] });
+let settled = false;
+const apply = (v, d) => {
+if (settled) return; settled = true;
+const st = this.state || {};
+const untouched = !st.hist || !st.hist.length;
+if (v != null && d && untouched && !Object.keys(st.ans || {}).length) this.setState({ sv: v, def: d, loading: false });
+else this.setState({ loading: false });
+this.track('start');
+};
+const timer = setTimeout(() => apply(null, null), 2500);
+try {
+fetch('/api/survey-config', { credentials: 'omit', cache: 'no-store' })
+.then((r) => (r.ok ? r.json() : null))
+.then((j) => { clearTimeout(timer); if (j && j.ok && j.definition && Array.isArray(j.definition.questions) && j.definition.questions.length) apply(j.version, j.definition); else apply(null, null); }, () => { clearTimeout(timer); apply(null, null); });
+} catch (e) { clearTimeout(timer); apply(null, null); }
+}
 componentWillUnmount() {
 if (this.ro) this.ro.disconnect();
 this.track('leave');
+}
+qs() { const d = (this.state || {}).def; return d && Array.isArray(d.questions) ? d.questions : []; }
+visible(q, ans) {
+const s = q.showIf; if (!s) return true;
+const v = ans[s.q]; const arr = Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]);
+if (s.eq !== undefined) return arr.indexOf(s.eq) >= 0;
+if (Array.isArray(s.in)) return arr.some((x) => s.in.indexOf(x) >= 0);
+if (s.ne !== undefined) return arr.length > 0 && arr.indexOf(s.ne) < 0;
+return true;
+}
+answered(q, ans) {
+const v = ans[q.key];
+if (q.type === 'multi') return Array.isArray(v) && v.length > 0;
+return typeof v === 'string' && v.trim() !== '';
+}
+nextIndex(i, ans) { const qs = this.qs(); for (let j = i + 1; j < qs.length; j++) if (this.visible(qs[j], ans)) return j; return -1; }
+finalAnswers() {
+const st = this.state || {}; const ans = st.ans || {}; const out = {};
+for (const q of this.qs()) {
+if (!this.visible(q, out)) continue;
+const v = ans[q.key];
+if (q.type === 'multi') { if (Array.isArray(v) && v.length) out[q.key] = v; }
+else if (typeof v === 'string' && v.trim() !== '') out[q.key] = q.type === 'text' ? v.trim() : v;
+}
+return out;
 }
 doSubmit() {
 const st = this.state || {};
 if (st.sending) return;
 this.setState({ sending: true, sendError: false });
 const t = window.RuangAmanSurvey;
-const p = t ? t.submit(st.ans || {}) : Promise.resolve(false);
+const p = t ? t.submit(this.finalAnswers(), st.sv) : Promise.resolve(false);
 p.then((ok) => this.setState(ok ? { done: true, sending: false, sendError: false } : { sending: false, sendError: true }), () => this.setState({ sending: false, sendError: true }));
 }
 watch(el) {
@@ -316,28 +359,25 @@ if (narrow !== !!st.narrow) this.setState({ narrow: narrow, menuOpen: false });
 });
 this.ro.observe(el);
 }
-single(key, labels) {
+opts(q) {
 const st = this.state || {};
+const key = q.key; const multi = q.type === 'multi';
 const cur = (st.ans || {})[key];
-return labels.map((l) => {
-const on = cur === l;
-return { label: l, aria: on ? 'true' : 'false', bg: on ? '#F7EEF4' : '#FFFFFF', border: on ? '#750054' : '#ECE6EC', markBg: on ? '#750054' : '#FFFFFF', markFg: on ? '#FFFFFF' : 'transparent',
-pick: () => { const s = this.state || {}; const a = Object.assign({}, s.ans || {}); a[key] = l; this.setState({ ans: a }); } };
-});
-}
-multi(key, labels, none) {
-const st = this.state || {};
-const cur = ((st.ans || {})[key]) || [];
-return labels.map((l) => {
-const on = cur.indexOf(l) >= 0;
-return { label: l, aria: on ? 'true' : 'false', bg: on ? '#F7EEF4' : '#FFFFFF', border: on ? '#750054' : '#ECE6EC', markBg: on ? '#750054' : '#FFFFFF', markFg: on ? '#FFFFFF' : 'transparent',
+const excl = q.exclusive || [];
+return (q.options || []).map((o) => {
+const on = multi ? (Array.isArray(cur) && cur.indexOf(o.value) >= 0) : cur === o.value;
+return { label: o.label, aria: on ? 'true' : 'false', bg: on ? '#F7EEF4' : '#FFFFFF', border: on ? '#750054' : '#ECE6EC', markBg: on ? '#750054' : '#FFFFFF', markFg: on ? '#FFFFFF' : 'transparent',
 pick: () => {
 const s = this.state || {}; const a = Object.assign({}, s.ans || {});
+if (!multi) a[key] = o.value;
+else {
 let list = (a[key] || []).slice();
-if (on) list = list.filter((x) => x !== l);
-else if (l === none) list = [l];
-else list = list.filter((x) => x !== none).concat([l]);
-a[key] = list; this.setState({ ans: a });
+if (on) list = list.filter((x) => x !== o.value);
+else if (excl.indexOf(o.value) >= 0) list = [o.value];
+else list = list.filter((x) => excl.indexOf(x) < 0).concat([o.value]);
+a[key] = list;
+}
+this.setState({ ans: a });
 } };
 });
 }
@@ -346,12 +386,21 @@ const st = this.state || {};
 const narrow = !!st.narrow;
 const open = !!st.menuOpen;
 const ans = st.ans || {};
-const step = st.step || 1;
+const qs = this.qs();
+const idx = Math.min(Math.max((st.step || 1) - 1, 0), Math.max(qs.length - 1, 0));
+const q = qs[idx] || { key: '', type: 'single', text: '', options: [] };
 const done = !!st.done;
+const loading = !!st.loading && !done;
 const hist = st.hist || [];
-const nextOf = (s) => (s === 1 ? (ans.q1 === 'Ada' ? 2 : 3) : s + 1);
-const go = (s) => { this.setState({ step: s, hist: hist.concat([step]) }); this.track('step', s); };
-const q4 = ans.q4 || [];
+const nx = this.nextIndex(idx, ans);
+const isLast = nx < 0;
+const ready = this.answered(q, ans);
+const optionalFree = !q.required && q.type !== 'text';
+const qReady = ready || optionalFree;
+const go = (j) => { this.setState({ step: j + 1, hist: hist.concat([idx]) }); this.track('step', j + 1); };
+const prevIdx = hist.length ? hist[hist.length - 1] : -1;
+const canBack = prevIdx >= 0 && !(qs[prevIdx] && qs[prevIdx].locked);
+const minutes = Math.max(1, Math.round(qs.length * 0.4));
 return {
 rootRef: (el) => this.watch(el),
 wide: !narrow, narrow: narrow, narrowOpen: narrow && open,
@@ -359,22 +408,24 @@ menuOpen: open, menuClosed: !open,
 menuExpanded: open ? 'true' : 'false', menuLabel: open ? 'Tutup menu' : 'Buka menu',
 toggleMenu: () => this.setState({ menuOpen: !open }),
 closeMenu: () => this.setState({ menuOpen: false }),
-done: done, notDone: !done,
-onQ1: !done && step === 1, onQ2: !done && step === 2, onQ3: !done && step === 3, onQ4: !done && step === 4, onQ5: !done && step === 5,
-progressLabel: step + ' dari 5',
-progressPct: (step / 5 * 100) + '%',
-q1Opts: this.single('q1', ['Ada', 'Tidak ada', 'Tidak tahu']),
-q2Opts: this.single('q2', ['Sangat sulit', 'Sulit', 'Biasa saja', 'Mudah', 'Sangat mudah']),
-q4Opts: this.multi('q4', ['SAPA 129 (KemenPPPA)', 'UPTD PPA di daerahku', 'Polisi (110) / Unit PPA', 'Layanan darurat (112)', 'Puskesmas / rumah sakit', 'Lembaga bantuan hukum', 'Tidak ada yang aku ketahui'], 'Tidak ada yang aku ketahui'),
-q5Opts: this.single('q5', ['Ya, aku sendiri', 'Ya, orang yang aku kenal', 'Tidak', 'Lebih memilih tidak menjawab']),
-q1Ready: !!ans.q1, q1ReadyNot: !ans.q1,
-q2Ready: !!ans.q2, q2ReadyNot: !ans.q2,
-q3Ready: !!(ans.q3 && ans.q3.trim()), q3ReadyNot: !(ans.q3 && ans.q3.trim()),
-q4Ready: q4.length > 0, q4ReadyNot: q4.length === 0,
-q3Val: ans.q3 || '',
-q3Input: (e) => { const s = this.state || {}; const a = Object.assign({}, s.ans || {}); a.q3 = e && e.target ? e.target.value : ''; this.setState({ ans: a }); },
-goNext: () => go(nextOf(step)),
-goBack: () => { if (!hist.length) return; const h = hist.slice(); const prev = h.pop(); this.setState({ step: prev, hist: h }); this.track('step', prev); },
+done: done, notDone: !done, loading: loading,
+showProgress: !done && !loading, onQ: !done && !loading && qs.length > 0,
+introLine: qs.length + ' pertanyaan, sekitar ' + minutes + ' menit.',
+progressLabel: (idx + 1) + ' dari ' + qs.length,
+progressPct: ((idx + 1) / Math.max(qs.length, 1) * 100) + '%',
+qText: q.text, qHint: q.hint || '', qHasHint: !!q.hint, qNote: q.note || '', qHasNote: !!q.note,
+qBadge: !q.required && !!q.optionalBadge,
+qIsSingle: q.type === 'single' || q.type === 'scale', qIsMulti: q.type === 'multi', qIsText: q.type === 'text',
+qOpts: q.type === 'text' ? [] : this.opts(q),
+qTextVal: typeof ans[q.key] === 'string' ? ans[q.key] : '',
+qTextInput: (e) => { const s = this.state || {}; const a = Object.assign({}, s.ans || {}); a[q.key] = e && e.target ? e.target.value : ''; this.setState({ ans: a }); },
+qPlaceholder: q.placeholder || '', qInputLabel: q.inputLabel || 'Jawabanmu',
+qSkip: q.type === 'text' && !q.required,
+qReady: qReady, qReadyNot: !qReady,
+canBack: canBack, cannotBack: !canBack,
+isLast: isLast, notLast: !isLast,
+goNext: () => { if (nx >= 0) go(nx); },
+goBack: () => { if (!hist.length) return; const h = hist.slice(); const prev = h.pop(); this.setState({ step: prev + 1, hist: h }); this.track('step', prev + 1); },
 submit: () => this.doSubmit(),
 sending: !!st.sending, sendError: !!st.sendError,
 submitLabel: st.sending ? 'Mengirim…' : 'Kirim jawaban',
