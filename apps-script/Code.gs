@@ -57,7 +57,7 @@ function setup() {
   if (d.getLastRow() === 0) { d.getRange(1, 1, 1, DEAD_HEADERS.length).setValues([DEAD_HEADERS]); d.setFrozenRows(1); }
 }
 
-/** Jalankan SEKALI dari editor: set SYNC_URL di Script Properties dulu (mis. https://ruangaman-web.vercel.app/api/sync-sheets). */
+/** Jalankan SEKALI dari editor: set SYNC_URL di Script Properties dulu (mis. https://ruangaman.id/api/sync-sheets). */
 function installTrigger() {
   removeTriggers_();
   ScriptApp.newTrigger('drainBacklog').timeBased().everyMinutes(10).create();

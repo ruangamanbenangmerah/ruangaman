@@ -258,7 +258,7 @@
     const sessHasUtm = ss && ['by_utm_source', 'by_utm_campaign'].some((k) => (ss[k] || []).some((x) => !isUnset(x.k)));
     if (!ad && !sessHasUtm) {
       return `<section class="panel"><header><div><h2>Iklan &amp; kampanye (UTM)</h2><p>Belum ada trafik beratribut iklan.</p></div></header>
-        <p class="note">Tambahkan parameter UTM pada tautan iklan agar tiap respons terlacak sampai ke iklan asalnya, mis.<br><code>https://ruangaman-web.vercel.app/?utm_source=instagram&amp;utm_medium=paid_social&amp;utm_campaign=ruang_aman_des&amp;utm_content=video_a&amp;utm_term=remaja#survei</code><br>Panel sumber, medium, kampanye, materi, dan tingkat penyelesaian per iklan muncul di sini otomatis begitu ada data.</p></section>`;
+        <p class="note">Tambahkan parameter UTM pada tautan iklan agar tiap respons terlacak sampai ke iklan asalnya, mis.<br><code>https://ruangaman.id/?utm_source=instagram&amp;utm_medium=paid_social&amp;utm_campaign=ruang_aman_des&amp;utm_content=video_a&amp;utm_term=remaja#survei</code><br>Panel sumber, medium, kampanye, materi, dan tingkat penyelesaian per iklan muncul di sini otomatis begitu ada data.</p></section>`;
     }
     const T = st.total;
     const dist = (key) => (st[key] || []).filter((x) => !isUnset(x.k)).length ? panel(UTM_KEYS.find((u) => u[0] === key)[1], H(st[key], { total: T, clickKey: key, color: '#750054', max: 10 })) : '';
