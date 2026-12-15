@@ -9,6 +9,13 @@
 (function () {
   'use strict';
 
+  // Muat definisi survei lebih awal (sejak halaman pertama dibuka) agar siap saat halaman survei dibuka.
+  try {
+    window.__RA_CFG = fetch('/api/survey-config', { credentials: 'omit', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  } catch (e) { window.__RA_CFG = null; }
+
   var SUBMIT_URL = '/api/submit';
   var STEPS_URL = '/api/steps';
   var RETRY_DELAYS = [0, 1000, 3000, 7000]; // ms; percobaan 1 langsung, lalu backoff

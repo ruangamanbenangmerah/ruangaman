@@ -302,11 +302,13 @@ if (v != null && d && untouched && !Object.keys(st.ans || {}).length) this.setSt
 else this.setState({ loading: false });
 this.track('start');
 };
-const timer = setTimeout(() => apply(null, null), 2500);
+const timer = setTimeout(() => apply(null, null), 1500);
+const got = (j) => { clearTimeout(timer); if (j && j.ok && j.definition && Array.isArray(j.definition.questions) && j.definition.questions.length) apply(j.version, j.definition); else apply(null, null); };
 try {
-fetch('/api/survey-config', { credentials: 'omit', cache: 'no-store' })
-.then((r) => (r.ok ? r.json() : null))
-.then((j) => { clearTimeout(timer); if (j && j.ok && j.definition && Array.isArray(j.definition.questions) && j.definition.questions.length) apply(j.version, j.definition); else apply(null, null); }, () => { clearTimeout(timer); apply(null, null); });
+// pakai hasil muat-awal bila ada (sekali pakai); kalau tidak ada, muat sekarang
+const pre = window.__RA_CFG; window.__RA_CFG = null;
+const req = pre && typeof pre.then === 'function' ? pre : fetch('/api/survey-config', { credentials: 'omit', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+req.then(got, () => got(null));
 } catch (e) { clearTimeout(timer); apply(null, null); }
 }
 componentWillUnmount() {

@@ -9,7 +9,7 @@ export function createHandler(deps = {}) {
     try {
       const live = await getSurvey(getDb(), null);
       if (!live) return res.status(503).json({ ok: false, error: 'unavailable' });
-      res.setHeader('Cache-Control', 'public, s-maxage=20, stale-while-revalidate=60');
+      res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
       return res.status(200).json({ ok: true, version: live.version, definition: live.definition });
     } catch {
       return res.status(503).json({ ok: false, error: 'unavailable' });
